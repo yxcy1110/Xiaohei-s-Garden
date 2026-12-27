@@ -1,0 +1,11 @@
+# Keep exact bytes, including precomputed binding and film checksums.
+* -text
+*.blend binary
+*.glb binary
+*.bin binary
+*.jpg binary
+*.png binary
+*.gz binary
+*.mp4 binary
+*.webp binary
+**/three/*.js -diff

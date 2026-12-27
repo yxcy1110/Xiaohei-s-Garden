@@ -1,0 +1,53 @@
+{
+  "name": "xiaohei-garden",
+  "version": "0.6.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "离线 Three.js 小院、关键帧编辑和软体交互",
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "imports": {
+    "#core/*": "./packages/core/*",
+    "#animation/*": "./packages/animation/*",
+    "#character/*": "./packages/character/*",
+    "#platform/*": "./packages/platform/*",
+    "#three/*": "./vendor/three/*",
+    "#game/*": "./apps/game/*",
+    "#studio/*": "./apps/studio/*",
+    "#tools/*": "./tools/*",
+    "#tests/*": "./tests/*"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test.mjs",
+    "test:checkout": "node tools/qa/checkout.mjs",
+    "test:browser": "node tools/test.mjs browser",
+    "test:physics": "node tools/test.mjs physics",
+    "test:all": "node tools/test.mjs all",
+    "bake": "node tools/bake/bookmarks.mjs",
+    "release": "node tools/release.mjs",
+    "lint": "eslint apps packages tools tests",
+    "format": "prettier --write \"apps/**/*.mjs\" \"packages/**/*.mjs\" \"tests/**/*.mjs\" \"tools/**/*.mjs\" \"apps/**/*.css\" \"tools/**/*.css\" eslint.config.mjs",
+    "format:check": "prettier --check \"apps/**/*.mjs\" \"packages/**/*.mjs\" \"tests/**/*.mjs\" \"tools/**/*.mjs\" \"apps/**/*.css\" \"tools/**/*.css\" eslint.config.mjs",
+    "test:render": "node tools/test.mjs render",
+    "test:integration": "node tools/test.mjs integration",
+    "test:performance": "node tools/test.mjs performance",
+    "test:clips": "node tools/test.mjs clips",
+    "test:routes": "node tools/test.mjs routes",
+    "report": "node tools/qa/report.mjs",
+    "test:unit": "node tools/test.mjs unit",
+    "clean:qa": "node tools/qa/evidence.mjs"
+  },
+  "devDependencies": {
+    "acorn": "8.19.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "marked": "18.4.4",
+    "playwright": "1.62.1",
+    "pngjs": "7.0.0",
+    "prettier": "3.10.3"
+  }
+}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@brand@@｜作品与工具</title>
+<link rel="icon" href="data:,">
+<style>
+@@css@@
+</style>
+</head>
+<body id="top">
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16M13 5l7 7-7 7"/></symbol>
+ <symbol id="go" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path d="M5.5 4.8q.1-2.5 2.5-1.3l12.2 7q2 1.6 0 3L8 20.6Q5.6 22 5.5 19Z"/></symbol>
+ <symbol id="leaf" viewBox="0 0 24 24"><path d="M5 18C-1 5 14 6 21 2c0 11-4 21-16 16ZM2 22 15 10"/></symbol>
+ <symbol id="hand" viewBox="0 0 24 24"><path d="M7 13V4a1.7 1.7 0 0 1 3.4 0v6-8a1.7 1.7 0 0 1 3.4 0v8-6a1.75 1.75 0 0 1 3.5 0v7-4a1.8 1.8 0 0 1 3.6 0v7q0 8-8 8c-4 0-6-2-11-10-1-2 1-4 3-2Z"/></symbol>
+ <symbol id="compare-icon" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5l14 14"/></symbol>
+</svg>
+<header>
+ <a class="brand" href="#top"><img src="@@名片@@" alt="">作品与工具</a>
+ <nav aria-label="主要导航">
+  <a class="subnav" href="#clips">参考动作</a><a class="subnav" href="#compare">姿势对比</a>
+  <button type="button" data-language-toggle>English</button>
+  <a class="small" href="@@studio@@">打开动作室 <svg><use href="#go"/></svg></a>
+ </nav>
+</header>
+<main>
+ <section class="hero" aria-labelledby="isle">
+  <img src="@@小岛@@" alt="小猫顶着嘿咻站在溪畔的草地上">
+  <div class="lead">
+   <div class="kicker"><svg><use href="#leaf"/></svg>3D 自由活动场</div>
+   <h1 id="isle">@@brand@@</h1>
+   <p>小黑自己追蝴蝶、去溪边喝水、找伙伴。<br> 你可以转镜头看它，递玩具逗它。</p>
+   <div class="tools">
+    <a class="pill primary" href="@@game@@">回到小院<svg><use href="#arrow"/></svg></a>
+    @@trailer@@
+   </div>
+  </div>
+ </section>
+ <div class="ops">
+  <span><svg><use href="#hand"/></svg>拖空白处转镜头</span>
+  <span><kbd>O</kbd>全景</span>
+  <span><kbd>Y</kbd>天色</span>
+  <span><kbd>P</kbd>拍照</span>
+  <span><kbd>T</kbd>设置</span>
+  <button id="how">操作说明</button>
+ </div>
+ <section id="clips" class="shelf" aria-labelledby="works">
+  <div class="line"><div><h2 id="works">参考动作</h2>
+  <p class="sub">点画面看片段，在「同帧对照」里载入本机原片，和三维小猫并排看。</p></div>
+  <a class="inline" href="@@studio@@#air">看乙的扑跃定格 <svg><use href="#go"/></svg></a></div>
+  <div class="deck">@@cards@@</div>
+  <a href="@@studio@@#compare-W-31" class="inline jump-review">对照乙的白底 4 秒片 <svg><use href="#go"/></svg></a>
+ </section>
+ <section id="compare" class="compare" aria-labelledby="stance">
+  <figure class="wipe">
+   <img id="now" alt="调整后"><img id="old" alt="调整前">
+   <label for="split">调整前</label><label for="split">调整后</label>
+   <div><i><svg><use href="#compare-icon"/></svg></i></div>
+   <input type="range" min="0" max="100" value="50" aria-label="拖动查看调整前后" id="split">
+  </figure>
+  <div class="copy">
+   <div class="kicker">丙 &nbsp; / &nbsp; 第 39–40 秒</div>
+   <h2 id="stance">趴低与起身</h2>
+   <p>拖动分隔线，看胸口、腰腹和臀部的厚度变化。两边使用同一机位，均已关闭物理。</p>
+   <div class="segment" role="group" aria-label="对比姿势">
+    <button data-frame="940">伏低</button><button data-frame="954">放松</button><button data-frame="956">起身</button>
+   </div>
+   <p class="readout" aria-live="polite"></p>
+   <div class="tools">
+    <a class="inline" href="@@studio@@#sit">打开这段动作 <svg><use href="#go"/></svg></a>
+    <a class="inline" href="@@studio@@#compare-C-940" id="same-c">同帧对照</a>
+    @@seat@@
+   </div>
+  </div>
+ </section>
+</main>
+<footer><span>@@brand@@ &nbsp; · &nbsp; 离线版</span>
+ <nav aria-label="使用帮助"><a href="help/garden.html">活动场手册</a><a href="help/studio.html">动作室手册</a><a href="@@stand@@">站姿测试</a><a href="#top">回到顶部 ↑</a></nav>
+</footer>
+<dialog id="movie" aria-labelledby="film-title">
+ <div class="line"><h2 id="film-title"></h2><button type="button" data-language-toggle>English</button><button class="close round" aria-label="关闭视频"><svg><use href="#close"/></svg></button></div>
+ <video controls playsinline muted preload="metadata"></video>
+ <div id="chapters" role="group" aria-label="选择片段"></div>
+ <p hidden id="live">影片没有声音。小院里能听到脚步、水声和猫叫。<a class="inline" href="@@game@@">回到小院</a></p>
+ <p hidden id="videoError">无法播放。请检查影片是否与首页一起完整解压。<a id="direct" class="inline">单独打开影片</a></p>
+</dialog>
+<dialog id="guide" aria-labelledby="guide-title">
+ <div class="line"><h2 id="guide-title">怎么玩转小院</h2><button type="button" data-language-toggle>English</button><button class="close round" aria-label="关闭说明"><svg><use href="#close"/></svg></button></div>
+ <dl class="guide">
+  <dt>看它过日子</dt><dd>小猫自己拿主意，饿了找食碗，渴了去溪边，困了就打盹。它想做什么，看动作和表情猜一猜。想看文字，在设置里打开「行为提示」。</dd>
+  <dt>一起玩</dt><dd>从下方玩具篮里挑一样。选「羽毛」后按住空地慢慢拖，松手让它扑。选「传球」或「衔回」后点空地。再点一次卡片或按 Esc 收起。</dd>
+  <dt>看细节</dt><dd>拖空白处绕看，滚轮或双指缩放，双击小猫看正面。按 O 切换全景和近景，按 P 拍照。</dd>
+  <dt>换个天气</dt><dd>按 Y 选季节、天气、风向和画风。按 T 换背景或调画质。</dd>
+  <dt>记录互动</dt><dd>在设置的「记录互动」里开始、结束，再保存到本机。回放要先换成手动带路。</dd>
+  <dt>手动带路</dt><dd>在设置里选「手动带路」，就由你来走跑跳跃，下面几项也随之可用。每次重新打开，都从自主活动开始。</dd>
+ </dl>
+ <h3>手动带路时</h3>
+ <dl class="guide">
+  <dt>走走看</dt><dd>点草地会自动寻路，双击会跑过去。按方向键或 WASD 移动，按 J 切换慢走和正常走，按住 Shift 跑。触屏可用左侧摇杆。</dd>
+  <dt>去逛逛</dt><dd>按 M 看地图，点编号前往。游进深水后按空格加速划水。</dd>
+  <dt>看示范</dt><dd>按 K，或在设置里点「录制与回放」。选「半空接住」看松手回弹，选「连跃叠石」看落脚和起跳。暂停后可前后逐帧看，移动或抓住小猫就能接手。</dd>
+  <dt>特技</dt><dd>空格跳跃，F 飞扑，R 翻滚。Q 和 E 向两边转，U 回身。</dd>
+  <dt>休息</dt><dd>C 坐下，X 趴下，Z 睡觉。移动会起身。试试动作菜单里的梦中翻身。</dd>
+  <dt>摸摸它</dt><dd>抓住小猫向上拖再放开。按 G 切换成局部按压，揉揉小猫。按 B 选表情，按 H 看全部按键。</dd>
+ </dl>
+ <a class="pill primary" href="@@game@@">带小猫出发 <svg><use href="#arrow"/></svg></a>
+</dialog>
+<script type="application/json" id="media">@@media@@</script>
+<script type="module">@@client@@
+</script>
+</body></html>

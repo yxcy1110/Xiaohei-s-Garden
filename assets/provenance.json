@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "files": {
+    "assets/kitten/occlusion.bin": {
+      "sha256": "796a5d1c1ca4caf2e8b91fc2c9dd7206e5c09b05fa399f71f1da18c0e274c8e7",
+      "bytes": 17574
+    },
+    "assets/kitten/kitten-neutral.blend": {
+      "sha256": "eed4355d801a99968240f0bbaf94bdf3325dff0879871e9b047706df4bae35cf",
+      "bytes": 1909821
+    },
+    "assets/kitten/kitten-neutral.glb": {
+      "sha256": "504a0f8404f2db6955e5bfa18579d4fcaeaae2c331301eebaddfc3f9fbc02f1c",
+      "bytes": 7023352
+    },
+    "vendor/three/BufferGeometryUtils.js": {
+      "sha256": "248b3e8420bd3de805ca01845c1b0cc62aa2766f3c56bdcead265e306f8e715c",
+      "bytes": 35551
+    },
+    "vendor/three/GLTFLoader.js": {
+      "sha256": "2904f2823e23d5bc1d64512bf4c0d777ac44d728d47c34a9e3d48ce8ef6b761d",
+      "bytes": 114744
+    },
+    "vendor/three/THREE-LICENSE": {
+      "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601",
+      "bytes": 1081
+    },
+    "vendor/three/three.core.js": {
+      "sha256": "eb077d2417f61d3e6d9264c317cabc4ea35769ed6b0ab533067292a550784c20",
+      "bytes": 1403455
+    },
+    "vendor/three/three.module.js": {
+      "sha256": "c8211c69345d2e9949dc7a8ac969380497aa0600a5a8ac6a459c8cd02dd9cb8a",
+      "bytes": 603113
+    }
+  }
+}

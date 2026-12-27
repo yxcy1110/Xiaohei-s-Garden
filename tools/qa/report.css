@@ -1,0 +1,288 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light;
+  --ink: #143f34;
+  --quiet: #526960;
+  --border: #d9ded0;
+  --accent: #386b55;
+  --warn: #9e4526;
+}
+body {
+  margin: 0;
+  background: #f9f8ef;
+  color: var(--ink);
+  font:
+    15px/1.65 'Microsoft YaHei UI',
+    system-ui,
+    sans-serif;
+}
+main {
+  width: min(1080px, 91vw);
+  margin: 36px auto 72px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+  text-decoration-color: #90aa98;
+}
+a:hover,
+a:focus-visible {
+  color: #985429;
+  text-decoration-color: currentColor;
+}
+header,
+footer,
+.pair,
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+header,
+footer {
+  flex-wrap: wrap;
+}
+header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+header strong {
+  letter-spacing: 0.1em;
+}
+nav {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.pair {
+  margin: 26px 0 30px;
+}
+.plates {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  flex-wrap: wrap;
+  width: 48%;
+  min-width: 290px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.plates :is(input, legend) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+.plates label {
+  padding: 0.24em 0.78em;
+  cursor: pointer;
+  font-size: 14px;
+  border-radius: 10em;
+  font-weight: 600;
+}
+.plates label:hover {
+  background: #e7ebd7;
+}
+.plates .choice:checked + label {
+  background: var(--ink);
+  color: white;
+}
+.plates input:focus-visible + label {
+  outline: 2px solid #af4b20;
+  outline-offset: 2px;
+}
+.plates img {
+  display: none;
+  order: -1;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin-bottom: 0.45em;
+}
+.plates .choice:checked + label + img {
+  display: block;
+}
+.expand + label {
+  margin-left: auto;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.expand:not(:checked) + label span:last-child,
+.expand:checked + label span:first-child {
+  display: none;
+}
+.pair:has(.expand:checked) {
+  display: block;
+}
+.plates:has(.expand:checked) {
+  width: 100%;
+  max-width: 960px;
+  margin: 1em auto;
+}
+h1 {
+  font-size: clamp(29px, 3vw, 44px);
+  margin: 8px 0;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+h2 {
+  margin: 24px 0 10px;
+  font-size: 21px;
+}
+p {
+  margin: 6px 0;
+  color: var(--quiet);
+}
+b,
+small {
+  font-weight: 600;
+}
+.ok {
+  color: var(--accent);
+}
+.bad {
+  color: var(--warn);
+}
+.kicker {
+  font-size: 14px;
+  letter-spacing: 0.1em;
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  padding: 0 0 18px;
+  gap: 24px 26px;
+}
+dl div {
+  border-top: 2px solid #8daa75;
+  padding-top: 10px;
+}
+dt {
+  font-size: 14px;
+  color: var(--quiet);
+}
+dd {
+  font-size: 25px;
+  font-weight: 650;
+  line-height: 1.65;
+  margin: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+small {
+  color: var(--quiet);
+  font-size: 13px;
+}
+details {
+  border-top: 1px solid var(--border);
+}
+summary {
+  font-size: 17px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 16px 0;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '＋';
+  font-size: 16px;
+}
+details[open] summary::before {
+  content: '−';
+}
+summary span {
+  flex: 1;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: #fffef9;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+th,
+td {
+  padding: 9px 15px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+th {
+  font-weight: 500;
+}
+tr + tr {
+  border-top: 1px solid #e9ecdf;
+}
+td {
+  white-space: nowrap;
+  text-align: right;
+  width: 90px;
+  font-variant-numeric: tabular-nums;
+}
+pre {
+  margin: 8px 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+footer {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+@media (max-width: 740px) {
+  .pair {
+    display: block;
+  }
+  .plates {
+    width: min(100%, 520px);
+    min-width: 0;
+    margin: 16px auto 0;
+  }
+  .plates label {
+    font-size: 13px;
+    padding: 0.3em 0.65em;
+  }
+  .expand,
+  .expand + label {
+    display: none;
+  }
+  td {
+    width: 0;
+  }
+  th,
+  td {
+    padding: 8px 5px;
+  }
+  main {
+    margin-top: 18px;
+  }
+  dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  dd {
+    font-size: 20px;
+  }
+}
+@media print {
+  details {
+    break-inside: avoid;
+  }
+  a {
+    text-decoration: none;
+  }
+  .plates label,
+  header nav {
+    display: none;
+  }
+}

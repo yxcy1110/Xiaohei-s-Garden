@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>@@brand@@｜参考动作室</title>
+<style>@@css@@</style>
+<script type="application/json" id="workers">@@workers@@</script>
+<script type="importmap">@@modules@@</script>
+</head>
+<body>
+<header>
+ <div class="brand"><svg class="logo" aria-hidden="true" viewBox="0 0 64 56">
+ <path d="M4 28Q-1 0 6 2Q12 2 22 9Q31 6 42 9Q64 -5 62 10L60 28Q59 53 32 53Q5 53 4 28Z" fill="#232b25"/>
+ <path d="M7 7Q13 8 17 12L8 19Z M57 7Q51 8 47 12L56 19Z" fill="#d9ef9b"/>
+ <g fill="none" stroke="#fffff6" stroke-width="3.5"><ellipse cx="21" cy="29" rx="8.7" ry="11.5"/><ellipse cx="43" cy="29" rx="8.7" ry="11.5"/></g>
+ <path d="M32 40 35 44H29Z" fill="#93d9e9"/></svg>小猫动作室</div>
+ <div class="clipname"><input id="name" aria-label="动作名称" spellcheck="false" maxlength="50"><span id="status">内置动作</span></div>
+ <div class="tools">
+  <button id="undo" title="撤销 Ctrl Z" aria-label="撤销"><i data-icon="undo"></i></button>
+  <button id="redo" title="重做 Ctrl Shift Z" aria-label="重做"><i data-icon="redo"></i></button>
+  <button id="languageToggle" type="button">English</button>
+  <button id="help" title="操作指南" aria-label="操作指南"><i data-icon="help"></i></button>
+  <span class="rule"></span>
+  <button id="new" title="动作库与新建动作">动作库</button>
+  <button id="referenceToggle" class="outline" aria-pressed="false" title="视频对照与相机标定">参考片</button>
+  <button id="open" class="outline" title="载入本机动作 JSON"><i data-icon="folder"></i>载入</button>
+  <input type="file" id="file" hidden accept=".json,application/json">
+  <button id="save" class="dark" title="另存动作 JSON · Ctrl S"><i data-icon="save"></i>保存动作</button>
+ </div>
+</header>
+<main>
+ <section id="reference" class="sidecard" hidden>
+  <div class="heading"><h2>参考视频</h2><button id="refClose" aria-label="收起参考视频">收起</button></div>
+  <a id="cpNew" href="#compare" target="_blank" rel="noopener">打开同帧对照 · 另开窗口</a>
+  <div id="fileBar"><button id="refChoose" class="outline">选择视频</button><span id="refName">仅在本机读取</span></div>
+  <input type="file" id="refFile" accept="video/*" hidden>
+  <div id="monitor">
+   <canvas id="refFrame" hidden></canvas>
+   <div id="refEmpty"><b>拖入本地视频</b><span>支持原片和白底片</span></div>
+   <span id="refStatus" hidden></span>
+  </div>
+  <div id="refInfo"><span id="refCounter">—</span><span id="refFPS">24 fps</span></div>
+  <div class="refTools">
+   <label>起始帧 <input id="offset" type="number" min="-2400" max="99999" step="1" value="0"></label>
+   <button id="refAlign" class="outline" title="原片第几帧对应当前动作帧">对齐当前</button>
+  </div>
+  <div class="refPair"><button id="refFree" aria-pressed="true">自由视角</button><button id="refMatch" aria-pressed="false">原镜头</button><button id="refOverlay" aria-pressed="false">叠加</button></div>
+  <label id="refFade">透明度 <input id="opacity" type="range" min="0" max="100" step="1" value="48"><output for="opacity">48%</output></label>
+  <details id="refOptions">
+   <summary>镜头标定</summary>
+   <div class="calibration">
+    <label>水平角 <input data-gate="yaw" type="number" min="-360" max="360" step=".5"></label>
+    <label>仰角 <input data-gate="elev" type="number" min="-89" max="89" step=".5"></label>
+    <label>平移 X <input data-gate="dx" type="number" min="-200" max="200" step=".1"></label>
+    <label>平移 Y <input data-gate="dy" type="number" min="-200" max="200" step=".1"></label>
+    <label>画幅高 <input data-gate="span" type="number" min="1.1" max="16" step=".025"></label>
+    <button id="refFromView" title="用自由视角的角度与画幅标定">取当前镜头</button>
+   </div>
+  </details>
+ </section>
+ <section class="viewer">
+  <div class="toolbar">
+   <div class="segment" aria-label="操作模式">
+    <button id="pose" aria-pressed="true"><i data-icon="pin"></i>摆姿</button>
+    <button id="force" aria-pressed="false" title="局部施力"><i data-icon="hand"></i>按压</button>
+    <button id="lift" aria-pressed="false" title="向上拖动提起整只小猫"><i data-icon="lift"></i>提起</button>
+   </div>
+   <nav aria-label="模型显示">
+    <button data-mode="skin" aria-pressed="true"><i data-icon="cat"></i>外观</button>
+    <button data-mode="clay"><i data-icon="clay"></i>白模</button>
+    <button data-mode="wire"><i data-icon="net"></i>网格</button>
+    <button data-mode="nodes"><i data-icon="cells"></i>受力点</button>
+   </nav>
+   <div class="tools">
+    <button id="bones" aria-pressed="false" title="显示 17 根骨骼、脚掌目标与弯曲方向 B"><i data-icon="cells"></i><span>骨架</span></button>
+    <button id="handles" title="显示 / 隐藏手柄 H" aria-pressed="true"><i data-icon="handles"></i><span>手柄</span></button>
+    <button id="clean" title="专注预览 Tab" aria-label="专注预览"><i data-icon="expand"></i></button>
+   </div>
+  </div>
+  <div class="scene">
+   <div id="stage" role="application" aria-label="三维小猫，拖手柄摆姿，拖空白旋转，滚轮缩放">
+    <div id="load">正在载入母模与控制器…</div>
+    <div id="matte" hidden><canvas id="ghost"></canvas></div>
+    <svg id="rigdraw" aria-hidden="true" hidden></svg><div id="overlay"></div><div id="marker" hidden></div>
+   </div>
+   <div id="labels" hidden><span>正面</span><span>侧面</span><span>背面</span></div>
+   <div class="badge"><b id="dot"></b><span id="live">纯骨骼</span><strong id="frameBadge">F 00</strong><button id="framing" hidden></button></div>
+   <div id="dragopts"><button data-axis="free" aria-pressed="true">自由</button><button data-axis="x">X</button><button data-axis="y">Y</button><button data-axis="z">Z</button></div>
+   <div id="hint"></div><div id="toast" hidden role="status"></div>
+  </div>
+  <div class="viewbar">
+   <div class="tools">
+    <button data-view="home" title="初始视角 R">初始</button><button data-view="front">正面</button><button data-view="side">侧面</button><button data-view="back">背面</button><button data-view="top">俯视</button><button data-view="under">仰视</button>
+    <button id="spin" aria-label="自动旋转" title="自动旋转" aria-pressed="false"><i data-icon="spin"></i></button>
+    <span class="rule"></span>
+    <button id="triple" aria-pressed="false"><i data-icon="panels"></i>三视图</button>
+   </div>
+   <div class="tools zoom"><button id="out" aria-label="缩小"><i data-icon="minus"></i></button><span id="zoom">100%</span><button id="in" aria-label="放大"><i data-icon="plus"></i></button></div>
+  </div>
+ </section>
+ <aside>
+  <div class="inspector">
+   <div class="heading"><h2 id="panel">角色控制</h2><button id="autokey" class="check" aria-pressed="true" title="编辑时自动写入当前帧"><b></b>自动打帧</button></div>
+   <section id="posing">
+    <div id="categories"></div><div id="groups"></div>
+    <div class="heading selected"><h3 id="group"></h3><button id="resetGroup" title="复位本组"><i data-icon="reset"></i>复位</button></div>
+    <div id="ik" hidden><div class="segment"><button id="modeIK">IK</button><button id="modeFK">FK</button></div><button id="lock"><i data-icon="lock"></i><span></span></button></div>
+    <div id="expressionPanel" hidden><div id="looks"></div></div>
+    <div id="seatViews" class="tailChoices" hidden aria-label="检查坐姿与表情"></div>
+    <div id="detailViews" class="tailChoices" hidden aria-label="乙的关键姿势">
+     <button data-detail="42" title="侧前方查看耳根">42 耳根</button>
+     <button data-detail="50" title="从上方查看翻下的耳尖">50 翻耳</button>
+     <button data-detail="68" title="后上方对比前爪">68 前爪</button>
+    </div>
+     <div id="tailTakes" hidden>
+      <div class="heading"><h3>乙 · 替换整段尾巴曲线</h3><button id="highJump">第 31 帧</button></div>
+      <div class="tailChoices profileChoices">
+       <button data-tailline="乙-白底扑跃96帧" title="整段替换为贴近原片的尾巴，可撤销">顺势垂尾</button>
+       <button data-tailline="乙-扬尾对照" title="整段替换为轻细上扬的尾巴，可撤销">向上舒展</button>
+      </div>
+     </div>
+    <div id="fields"></div>
+    <div id="tailPanel" hidden>
+     <div class="heading"><h3>尾巴驱动 · 整段</h3></div>
+     <div class="tailChoices profileChoices">
+      <button data-unit="1" title="只跟随臀部接缝，保留尾尖跟随和抓取">独立尾巴</button>
+      <button data-unit="0" title="对照旧版躯干与尾巴共同软体">随身体</button>
+     </div>
+     <div class="heading"><h3>垂尾弧度</h3><button id="sideView">从侧面看</button></div>
+     <div class="tailChoices profileChoices">
+      <button data-drape="0" title="还原当前帧的原始垂尾弧度，保留摆向和分节角度">原始弧度</button>
+      <button data-drape="100" title="应用可灵侧视图的垂尾弧度，保留摆向和分节角度">参考弧度</button>
+     </div>
+     <div class="heading"><h3>当前帧弯向</h3><button id="tailView">从背面看</button></div>
+     <div class="tailChoices">
+      <button data-arc="100">猫左</button><button data-arc="0">居中</button><button data-arc="-100">猫右</button>
+     </div>
+     <div class="tailActions"><button id="centerAll" class="outline" title="清零整段尾巴的左右弯向和卷曲，保留三节上抬，可撤销">整段居中</button><button id="sweep" class="outline" title="载入双向摆尾示范，可撤销">摆尾示范</button></div>
+    </div>
+    <div class="footbox">
+     <div class="heading"><h3>四爪支撑</h3><button id="allLock"></button></div>
+     <div id="pads"></div>
+    </div>
+    <div id="pending" hidden><span>姿势尚未写入</span><button id="discard">放弃</button><button id="commit" class="dark">打帧</button></div>
+   </section>
+   <section id="lifting" hidden>
+    <p class="liftCopy">按住小猫往上拖，松手让它落地。可以在播放中随时接住它。</p>
+    <div class="liftActions"><button id="drop" class="lime"><i data-icon="play"></i>演示提放</button><button id="place" class="outline" title="回到动作原点，保持当前帧"><i data-icon="reset"></i>回原位</button></div>
+    <div class="heightCard">
+     <div class="heading"><span id="fallState">四爪支撑</span><span class="heightKey">离地 / 身高</span></div>
+     <div class="heightLine"><strong id="flightHeight">0.0%</strong><span id="peakHeight">最高 0.0%</span></div>
+     <svg id="flight" viewBox="0 0 260 78" preserveAspectRatio="none" aria-label="最近 3 秒的离地高度">
+      <defs><linearGradient id="fallFill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#90b748" stop-opacity=".42"/><stop offset="1" stop-color="#b2cd7f" stop-opacity=".01"/></linearGradient></defs>
+      <path stroke="#d2dcca" stroke-dasharray="3 4" d="M0 8H260M0 40H260"/><path stroke="#c5d0be" d="M0 72H260"/>
+      <path id="fallArea" fill="url(#fallFill)"/><path id="fallTrack" stroke="#618532" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><g id="falls"></g>
+     </svg>
+     <div class="chartCaption"><span>过去 3 秒</span><span>触地 <b id="landings">0</b> 次</span></div>
+    </div>
+    <div class="soleStatus" id="soles"><span>左前</span><span>右前</span><span>左后</span><span>右后</span></div>
+    <div class="heading paramHead"><h3>提放参数</h3><button id="restoreDynamics"><i data-icon="reset"></i>复位</button></div>
+    <label class="soft flightParam">回弹<input id="rebound" type="range" min="0" max="100" value="53"><output for="rebound">53%</output></label>
+    <label class="soft flightParam">摩擦<input id="friction" type="range" min="0" max="120" value="72"><output for="friction">0.72</output></label>
+    <label class="soft flightParam">重力<input id="gravity" type="range" min="12" max="38" step=".2" value="22.8"><output for="gravity">22.8</output></label>
+    <p class="liftNote">落地后从新位置继续动作。按空格可暂停动作，重力仍然生效。</p>
+   </section>
+   <section id="pushing" hidden>
+    <p>在小猫身上按住并拖动，松开观察回弹。播放时也可以施力。</p>
+    <div id="demos">
+     <button data-test="head"><i data-icon="hand"></i>按头顶</button>
+     <button data-test="ear"><i data-icon="ear"></i>拨耳朵</button>
+     <button data-test="body"><i data-icon="belly"></i>推肚子</button>
+     <button data-test="tail"><i data-icon="tail"></i>摆尾巴</button>
+     <button data-test="paw"><i data-icon="cat"></i>抬前爪</button>
+     <button id="relax"><i data-icon="reset"></i>卸力</button>
+    </div>
+    <p id="touchState"></p>
+   </section>
+  </div>
+  <section class="physics">
+   <div class="heading"><h3>软体物理</h3><button id="freeze" title="从最近的有效快照按 120 Hz 复算，定格到当前帧。再次点击取消">逐步复算</button><button id="physics" role="switch" aria-label="物理开关" aria-checked="true"><b></b></button></div>
+   <label class="recalc"><input type="checkbox" id="exactSeek">定位后自动复算<span id="reviewNote" aria-live="polite">拖动时预览姿势</span></label>
+   <label class="soft">柔软度<input type="range" min="0" max="100" id="soft" value="73"><output for="soft">73%</output></label>
+   <div class="metrics"><span>体积比 <b id="vol">100%</b></span><span>最小 J <b id="minJ">1.00</b></span><span title="页面实际刷新间隔"><b id="ms">—</b> ms</span></div>
+  </section>
+ </aside>
+</main>
+<div id="screenTools">
+ <button type="button" data-language-toggle>English</button>
+ <button id="screenPlay" aria-label="播放或暂停"><i data-icon="play"></i></button>
+ <button id="screenForce" aria-pressed="false">按压</button><button id="screenLift" aria-pressed="false">提起</button><button id="screenDrop">演示</button>
+ <button id="screenTriple" aria-pressed="false"><i data-icon="panels"></i>三视图</button>
+ <button id="exitClean"><i data-icon="expand"></i>返回编辑</button>
+</div>
+<footer>
+ <div class="transport">
+  <div class="tools">
+   <button id="prev" aria-label="上一帧" title="上一帧 ←"><i data-icon="prev"></i></button>
+   <button id="play" aria-label="播放" title="播放 / 暂停 空格" class="dark"><i data-icon="play"></i></button>
+   <button id="next" aria-label="下一帧" title="下一帧 →"><i data-icon="next"></i></button>
+   <div class="framebox"><input id="frame" type="number" min="0" step="1" aria-label="当前帧"><span id="end">/ 24 帧</span></div>
+   <button id="loop" title="循环播放" aria-label="循环播放" aria-pressed="true"><i data-icon="loop"></i></button>
+   <select id="rate" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option></select>
+   <select id="chapters" aria-label="跳到动作章节" title="跳到动作章节，保留播放状态" hidden></select>
+  </div>
+  <div class="tools edit">
+   <button id="record" aria-pressed="false" title="从片头重录提起和按压。录到手势才会替换旧记录，可撤销">录手势</button>
+   <button id="ranges" class="outline" aria-pressed="false">区间</button><button id="curves" class="outline" aria-pressed="false">曲线</button>
+   <button id="insert" class="lime" title="写入当前完整姿势 K"><i data-icon="key"></i>打关键帧</button>
+   <button id="copy" aria-label="复制姿势" title="复制姿势 Ctrl C"><i data-icon="copy"></i></button>
+   <button id="paste" title="粘贴姿势 Ctrl V">粘贴</button>
+   <button id="remove" aria-label="删除本帧" title="删除当前帧的全部键 Delete"><i data-icon="trash"></i></button>
+   <span class="rule"></span><select id="interp" aria-label="曲线插值"><option value="smooth">平滑曲线</option><option value="linear">线性</option><option value="auto">自动切线</option></select>
+  </div>
+ </div>
+ <div id="rangePanel" class="trackOptions" hidden>
+  <label>末帧 <input type="number" id="clipEnd" min="1" max="2400" step="1"></label>
+  <span class="rule"></span><button id="setIn" title="以当前帧为起点">入点 I</button><input type="number" id="inTime" aria-label="选区起点" min="0" step="1">
+  <button id="setOut" title="以当前帧为终点">出点 O</button><input type="number" id="outTime" aria-label="选区终点" min="1" step="1">
+  <button id="rangeClear">全段</button>
+  <button id="rangeZoom" class="outline" aria-pressed="false">放大选区</button>
+  <button id="eraseTakes" class="outline" title="清除本动作的手势记录，可撤销">清除手势</button>
+  <span class="rule"></span><select id="markerList" aria-label="动作标记"></select>
+  <input id="markerText" aria-label="标记名称" maxlength="38" placeholder="当前帧标记"><button id="putMarker" title="更新当前帧标记，留空后点此删除">写入</button>
+ </div>
+ <div class="tracks">
+  <div class="trackname"><span>24 fps</span><b>姿势</b><span id="channel">下蹲深度</span></div>
+  <div id="timeline" role="slider" tabindex="0" aria-label="时间轴" aria-valuemin="0">
+   <div id="takeBars"></div><div id="rangeBand" hidden></div><div id="ticks"></div><div class="strip"><div id="keys"></div></div><div class="strip lane"><div id="lane"></div></div>
+   <div id="cursor"><span></span></div>
+  </div>
+ </div>
+ <section id="graphPanel" hidden>
+  <div class="graphForm">
+   <select id="whichCurve" aria-label="当前曲线"></select>
+   <button id="priorKey" title="上一个键">‹</button><button id="nextKey" title="下一个键">›</button>
+   <button id="graphKey" class="outline">加键</button>
+   <select id="method" aria-label="选中键之后的插值"><option value="">跟随全局</option><option value="smooth">平滑</option><option value="linear">线性</option><option value="step">保持</option><option value="auto">自动切线</option><option value="curve">自定切线</option></select>
+   <label>值 <input id="graphValue" type="number" step="any"></label>
+   <label>入切线 <input id="slopeIn" type="number" step="any"></label>
+   <label>出切线 <input id="slopeOut" type="number" step="any"></label>
+   <span id="graphHint">拖动键或切线手柄</span>
+  </div>
+  <svg id="graph" aria-label="通道曲线" role="application"></svg>
+ </section>
+</footer>
+<dialog id="shelf">
+ <div class="heading"><h2>动作库</h2><button type="button" data-language-toggle>English</button><button id="shelfClose" class="outline">关闭</button></div>
+ <p>选择一段动作预览。可以直接编辑或另存，切换后也能撤销。</p>
+ <div id="shelfBody"></div>
+ <div class="heading"><button class="outline" id="createClip">新建空白动作</button><button id="importClip">载入本地动作…</button></div>
+</dialog>
+<dialog id="guide">
+ <div class="heading"><h2>操作指南</h2><button type="button" data-language-toggle>English</button><button id="close" class="outline">关闭</button></div>
+ <p><b>提放</b>　点「提起」，拖动小猫向上或向侧面，松手后落地。选「按压」能单独拉动耳朵或尾巴。Shift 拖动随时转镜头。Esc 可松手。演示提放会继续播放当前动作。「回原位」清除本次位移，不改动作。</p>
+ <p><b>录手势</b>　选按压或提起，点击「录手势」。从片头按播放或直接抓住猫开始。播放到末尾或按暂停结束，只有录到拖动才替换旧轨迹，可撤销。保存动作会保留抓取位置、时间和路径。</p>
+ <p><b>表情</b>　在摆姿页选择「表情」。预设用于当前帧，也能分别调整左右眨眼、瞳孔、嘴型和星芒。</p>
+ <p><b>参考片</b>　只读取你选择的本地视频画面。起始帧是动作第 0 帧对应的片中帧。叠加时自动锁镜头，点自由视角恢复。动作 JSON 保留标定，重新打开后再选对应原片。</p>
+ <p><b>曲线</b>　选择一个通道，点曲线上的键后拖动。青色手柄控制两侧斜率。I、O 标记循环范围，区间面板可设末帧、放大、写标记。</p>
+ <p><b>改蹲姿</b>　点时间轴 12 帧，拖动绿色手柄或输入「下蹲深度」。开启自动打帧时，改动会写进当前通道。点击数值旁的菱形能单独添加或移除键。</p>
+ <p><b>三维操作</b>　空白处拖动旋转，右键拖动平移，滚轮缩放。选择 X、Y、Z 限轴，移动型手柄可按住 Alt 上下拖动改变深度。头耳与尾巴的手柄控制角度。左右以小猫自身为准。选中爪后，拖动金色肘膝手柄能调整弯曲方向。</p>
+ <p><b>四爪</b>　锁定时目标相对世界落点，释放后随总控。切到 FK 可直接改关节角。制作腾空关键帧时先全部释放，再调总控高度。用「提起」互动时会自动解除地面支撑。</p>
+ <p><b>尾巴</b>　「整体弯向」的 0 是居中，−100 向猫右弯，+100 向猫左弯。侧面上下拖整体手柄可调垂尾弧度，0% 为原始弧度，100% 对照可灵侧视图。弯向预设保留抬角并清除额外侧摆和卷曲。「整段居中」会改全段尾巴，可以撤销。</p>
+ <p><b>时间轴</b>　空格播放，左右键逐帧，K 写入整姿，双击刻度区加键。拖动菱形移帧，上轨为整姿，下轨为选中通道。Ctrl Z 撤销，Ctrl Shift Z 重做。</p>
+ <p><b>检查</b>　B 显示骨架，H 隐藏手柄，Tab 进入或退出专注预览，R 回初始视角，1–4 切换显示。直接跳帧显示目标姿势。点「逐步复算」从起点或最近的有效物理快照顺序计算到当前帧，查看带惯性和回弹的定格。临时施力不会写入动作。保存 JSON 后，可在离线页重新载入。</p>
+</dialog>
+@@pairUI@@
+<script type="application/json" id="pairData">@@pairData@@</script>
+<script type="application/json" id="library">@@library@@</script>
+<script type="application/json" id="bookmarks">@@bookmarks@@</script>
+<script type="application/json" id="clip">@@clip@@</script>
+<script type="application/octet-stream" id="glb">@@model@@</script>
+<script type="application/octet-stream" id="shadow">@@ao@@</script>
+<!-- @@license@@ -->
+<script type="module">import 'kitten/studio/main.mjs'</script>
+</body></html>

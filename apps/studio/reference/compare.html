@@ -1,0 +1,52 @@
+<section id="pair" hidden aria-label="小猫同帧对照">
+ <div class="cp-head">
+  <div class="cp-brand"><span id="cpLogo"></span>同帧对照</div>
+  <div class="cp-tracks" aria-label="参考动作">
+   <button data-track="A">甲</button><button data-track="B">乙</button><button data-track="C">丙</button><button data-track="W">乙白底</button>
+  </div>
+  <div class="cp-actions">
+   <button type="button" data-language-toggle>English</button>
+   <button id="cpSave" class="outline" aria-label="保存对照图" title="保存当前两幅画面为 PNG"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg><span>保存对照图</span></button>
+   <button id="cpEdit">编辑这一帧 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M7 5h12v12"/></svg></button>
+  </div>
+ </div>
+ <div class="cp-grid">
+  <div class="cp-panes">
+   <div class="cp-pane">
+    <div class="cp-label"><b id="cpSource">原片</b><button id="cpCrop" aria-pressed="false" title="让原片和三维原机位一起放大">同步放大</button><span id="cpTime"></span></div>
+    <div class="cp-photo cp-card"><div class="cp-fit"><canvas id="cpPhoto"></canvas></div><span id="cpWaiting" hidden>对帧中</span></div>
+   </div>
+   <div class="cp-pane">
+    <div class="cp-label"><b>三维小猫</b><span id="cpCam">拖动绕看</span></div>
+    <div class="cp-live cp-card"><div class="cp-fit" id="cpStage"><canvas id="cpOverlay" hidden></canvas></div><span id="cpSolving" hidden><span id="cpStep">正在准备姿势</span><progress id="cpProgress" aria-label="物理复算进度" value="0" max="100"></progress></span></div>
+   </div>
+  </div>
+  <div class="cp-settings">
+   <div class="cp-desc">
+    <div id="cpSourceTitle"></div>
+    <div class="cp-at"><h2 id="cpTitle"></h2><b id="cpAt"></b></div>
+   </div>
+   <div class="cp-control"><h3>查看角度</h3>
+    <div id="cpAngles"><button data-camera="shot">原机位</button><button data-camera="front">正面</button><button data-camera="side">侧面</button><button data-camera="back">背面</button><button data-camera="top">俯视</button><button data-camera="safe">全身</button></div>
+   </div>
+   <div class="cp-control cp-shading"><h3>模型显示</h3>
+    <div id="cpSurface"><button data-shade="skin">外观</button><button data-shade="clay">白模</button><button data-shade="blend">叠加原片</button></div>
+    <label id="cpAlpha" hidden><span>透明度</span><input id="cpFade" type="range" min="0" max="100" value="48"><output for="cpFade">48%</output></label>
+    <div id="cpTip" data-tip="拖动右图旋转，滚轮缩放。选「全身」可检查原片画框外的耳尖、后爪和尾巴。"></div>
+   </div>
+   <div class="cp-file">
+    <button id="cpLoad" class="outline">载入本机原片</button><input type="file" id="cpFile" hidden accept="video/mp4,video/*">
+    <p id="cpHint"></p>
+   </div>
+  </div>
+ </div>
+ <div class="cp-bottom">
+  <div class="cp-caption">
+   <b id="cpCount"></b><span id="cpHotkey">← → 切换画面</span>
+   <div id="cpEvery" hidden><input type="range" id="cpScrub" min="0" step="1" aria-label="参考帧号"><input type="number" id="cpNum" min="0" step="1" aria-label="输入帧号"></div>
+   <div class="cp-arrows"><button id="cpPrev" aria-label="上一个画面">‹</button><button id="cpNext" aria-label="下一个画面">›</button></div>
+  </div>
+  <div id="cpStrip" aria-label="选择参考帧"></div>
+ </div>
+ <div id="cpNote" role="status" hidden></div>
+</section>

@@ -1,0 +1,8 @@
+assets/
+references/
+vendor/
+dist/
+artifacts/
+.scratch/
+
+apps/game/world/fauna/butterfly-perches.mjs

@@ -1,0 +1,79 @@
+# Xiaohei's Garden
+
+**English** · [简体中文](README.zh-CN.md)
+
+## Creative references
+
+This independent fan demo draws on **The Legend of Hei (罗小黑战记)** for the kitten’s expressions and everyday gestures, and the **official Luo Xiaohei blind-box figures** for the rounded silhouette and proportions. [Cat Cursor](https://cat-cursor-xi.vercel.app/#sheet) inspired the responsive gestures and the timing of small movements between actions. All rights to the referenced characters and works belong to their respective owners.
+
+The animation timing, poses and expressions were studied using four reference clips generated with **Kling 4.5**. Open a clip in the editor to compare it with the 3D animation frame by frame.
+
+| Reference | Approx. duration |
+| --- | --- |
+| [A · Waking up and leaping](references/reference-a.mp4) | 30 s |
+| [B · Chase and pounce](references/reference-b.mp4) | 30 s |
+| [B · White background](references/reference-b-white-4s.mp4) | 4 s |
+| [C · A day with Xiaohei](references/reference-c.mp4) | 45 s |
+
+## About
+
+Xiaohei's Garden is an interactive Three.js demo you can play offline.
+
+Xiaohei wanders between a farmhouse, a stone bridge and a lily pond. Watch the light move across the courtyard, offer a toy, or take the lead. The kitten can walk, run, swim and jump. You can also pick it up and see it land and return to its activity.
+
+## Run the demo
+
+Open either `garden-en.html` or `garden-zh.html` in a WebGL 2 browser such as Chrome or Edge. Each file is a complete offline game. Keep the entire `dist/` folder together to use the editor, gallery and guides from Settings.
+
+Use the globe next to **Settings** in the upper-right toolbar to switch between **English** and **中文**. Changing languages keeps your current session. The browser remembers your choice when local storage is available.
+
+**Building from source?** Use Node.js 22.15 or newer and pnpm 11. The tested setup uses Node.js 24 and pnpm 11.25.0. Run these commands at the repository root.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build
+```
+
+Open one of the following files in `dist/` after the build. Generated files are excluded from Git.
+
+| File | What it opens |
+| --- | --- |
+| `garden-en.html` | Bilingual game, English by default |
+| `garden-zh.html` | Bilingual game, Chinese by default |
+| `index.html` | Garden launcher |
+| `studio.html` | Keyframe editor and local video comparison |
+| `physics.html` | Rig and soft-body inspector |
+| `gallery.html` | Clips, comparison views and guides |
+
+For the single game file with English as its default, run `node tools/build.mjs englishGame` after installing dependencies. The build uses the bundled model, motions and Three.js modules. It works without Blender, FFmpeg or the original reference footage.
+
+## Play
+
+Start with **Fetch** in the toy basket. Click a patch of grass a short distance away and wait for the kitten to bring the ball back. You can also drag the ball and flick to throw it farther.
+
+| In the garden | Controls |
+| --- | --- |
+| Look around | Drag to orbit. Scroll or pinch to zoom. Double-click the kitten for a front view. Press **O** for the whole garden. |
+| Follow the seasons | Open **Sky** with **Y**. Seasons, daylight and weather cycle independently. Select **Cycle** to resume a paused row. |
+| Style both characters | Open **Settings** and use **Character style** to change Xiaohei and Heixiu together. |
+| Guide the kitten | Open **Settings** with **T** and choose **Take control**. Use **WASD**, the arrow keys, the touch joystick or click the ground. Hold **Shift** to run. |
+| Move and rest | **Space** jumps or paddles, **F** pounces, **R** rolls, **C** sits, **X** lies down and **Z** sleeps. |
+| Change expressions | Open **Faces** with **B**. Try **Starry** or **Happy**. Press **0** to reset. |
+| Pick up or pet | In manual mode press **G** to switch tools. Drag the kitten upward and release to set it down. |
+
+Each visit starts in **Free roam**. Enable **Thought bubbles** in Settings to see mood and activity hints. To record a session, choose **Start recording** in Settings. The file stores inputs and replay data. Motion and replay files work in both languages.
+
+## Source and checks
+
+- `apps/` contains the garden, launcher and animation tools.
+- `packages/` contains the animation sampler, character rig, physics and shared platform code.
+- `assets/` holds the neutral model, editable motion clips and UI artwork. `vendor/three/` includes the [Three.js license](vendor/three/THREE-LICENSE).
+- `tools/` builds the offline pages. `tests/` covers the code and browser interactions.
+
+Run `pnpm test` for the default checks, `pnpm lint` for linting, or `pnpm run test:browser` for browser tests. Browser checks require an installed Chrome browser with WebGL 2.
+
+Build reports, captures and caches default to `../kitten-local/artifacts/`. Set `KITTEN_ARTIFACTS` to change that location. The editor can load local video directly. Set `KITTEN_REFERENCES` to a compatible external reference directory **before building** only if you want to embed its comparison frames in the editor. The four MP4s in `references/` are optional and are kept separate from the HTML.
+
+## License
+
+The project code is available under the [MIT License](LICENSE). The referenced characters, artwork, videos and third-party components remain subject to their respective rights and licenses.

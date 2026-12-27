@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@brand@@</title>
+@@mark@@
+<link rel="icon" href="data:,">
+<script>
+// 旧书签里的展示页章节仍能打开，其余都直接进小院。
+const chapters = ['#top', '#clips', '#compare']
+let lang = new URLSearchParams(location.search).get('lang')
+try { lang ||= localStorage.getItem('xiaohei.language') } catch {}
+if (lang === 'en') {
+  document.documentElement.lang = 'en'
+  document.title = "Xiaohei's Garden"
+}
+location.replace((chapters.includes(location.hash) ? '@@base@@@@shelf@@' : '@@base@@@@game@@') + location.search + location.hash)
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=@@base@@@@game@@"></noscript>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:radial-gradient(ellipse at center,#fffaec,#fff1df);color:#4e6051;font:15px/1.7 'Microsoft YaHei',system-ui,sans-serif;text-align:center}
+main{animation:late .4s 1.2s both}
+a{color:#176455;text-underline-offset:4px}
+main>a{display:inline-block;padding:11px 26px;border-radius:30px;background:#176455;color:#fffdf2;font-weight:700;text-decoration:none}
+button{color:#176455;background:transparent;border:none;cursor:pointer;padding:14px;font:inherit}
+nav{margin-top:18px;display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:center;font-size:13px}
+@keyframes late{from{opacity:0}}
+</style>
+</head>
+<body>
+<main>
+ <p>小院没有自动打开。</p>
+ <a href="@@base@@@@game@@">进小院找小黑</a>
+ <nav aria-label="其他页面"><a href="@@base@@@@studio@@">参考动作室</a><a href="@@base@@@@stand@@">站姿与软体测试</a><a href="@@base@@@@shelf@@">作品与工具</a></nav>
+ <button type="button" id="languageToggle">English</button>
+</main>
+<script>
+const copy = {
+  '小院没有自动打开。': 'The garden did not open automatically.',
+  '进小院找小黑': 'Enter the garden',
+  '参考动作室': 'Studio', '站姿与软体测试': 'Physics lab', '作品与工具':'Gallery'
+}
+const toggle=document.getElementById('languageToggle')
+const controls=[...document.querySelectorAll('p, a')].map(el=>[el,el.textContent,el.getAttribute('href')])
+function refresh() {
+  const en=lang==='en'
+  document.documentElement.lang = en?'en':'zh-Hans'
+  document.title=en?"Xiaohei's Garden":"@@brand@@"
+  toggle.textContent=en?'简体中文':'English'
+  document.querySelector('nav').setAttribute('aria-label',en?'Other pages':'其他页面')
+  for (const [el,text,href] of controls) {
+    el.textContent=en?copy[text]:text
+    if(href)el.href=href+'?lang='+(en?'en':'zh-Hans')
+  }
+}
+toggle.onclick=()=>{
+  lang=lang==='en'?'zh-Hans':'en'
+  try {localStorage.setItem('xiaohei.language',lang)} catch {}
+  refresh()
+}
+refresh()
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+{
+  "format": "kitten.motion.1",
+  "bind": "kitten.neutral.1",
+  "name": "居中 · 左弯 · 居中 · 右弯 · 居中",
+  "fps": 24,
+  "end": 48,
+  "camera": {
+    "yaw": 180,
+    "elevation": 12,
+    "zoom": 1
+  },
+  "reference": null,
+  "interpolation": "smooth",
+  "curves": {
+    "tail.arc": [
+      [
+        0,
+        0
+      ],
+      [
+        12,
+        100
+      ],
+      [
+        24,
+        0
+      ],
+      [
+        36,
+        -100
+      ],
+      [
+        48,
+        0
+      ]
+    ],
+    "tail.drape": [
+      [
+        0,
+        100
+      ],
+      [
+        48,
+        100
+      ]
+    ]
+  },
+  "contacts": {
+    "FL.lock": [
+      [
+        0,
+        1
+      ]
+    ],
+    "FR.lock": [
+      [
+        0,
+        1
+      ]
+    ],
+    "HL.lock": [
+      [
+        0,
+        1
+      ]
+    ],
+    "HR.lock": [
+      [
+        0,
+        1
+      ]
+    ]
+  },
+  "expressions": {},
+  "grabEvents": [],
+  "physics": {
+    "enabled": true,
+    "softness": 0.73,
+    "hz": 120
+  },
+  "markers": [
+    [
+      0,
+      "居中"
+    ],
+    [
+      12,
+      "猫左"
+    ],
+    [
+      24,
+      "居中"
+    ],
+    [
+      36,
+      "猫右"
+    ],
+    [
+      48,
+      "居中"
+    ]
+  ]
+}

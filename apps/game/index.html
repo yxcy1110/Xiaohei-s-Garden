@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="@@lang@@">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#fff5d9"><title>@@title@@</title>
+<link rel="icon" href="data:,">
+<style>@@css@@</style>
+<script type="application/json" id="workers">@@workers@@</script>
+<script type="importmap">@@modules@@</script></head>
+<body>
+<main id="stage" aria-label="溪畔小院，小猫正在活动"></main>
+<!-- data-roam 只在自主活动时出现，data-lead 只在手动带路时出现，data-hint 只在打开行为提示后出现 -->
+<div id="hud" aria-label="小院控制">
+ <button id="nametag" class="paper" data-roam data-hint hidden data-panel="life" aria-label="小猫近况" title="小猫近况  Shift + L">
+  <span class="face"><img id="tagFace" alt=""></span>
+  <span class="lines"><b id="doing"></b><small><em id="tagMood"></em>自主活动</small></span>
+ </button>
+ <header id="placebar" class="glass" data-lead>
+  <button class="portrait" data-panel="face" aria-label="表情"><img alt="" id="brand"></button>
+  <button id="area" data-panel="map" aria-label="打开地图">
+   <span><b id="where">溪畔草坡</b><i data-svg="next"></i></span>
+   <span class="goal"><strong id="state">站立 · 晴夏</strong></span>
+  </button>
+ </header>
+ <section id="petBar" data-lead>
+  <div><button id="lifeButton" class="glass" data-panel="life" aria-label="和小猫一起玩" title="让小猫做一件事  Shift + L"><i data-svg="paw"></i><b id="petTag">互动</b><span id="petState" data-hint hidden></span></button>
+  <button id="basketButton" class="glass" aria-label="玩具篮" aria-pressed="false" title="玩具篮"><i data-svg="basket"></i></button>
+  <button id="petStop" data-life="停下" title="停止互动  Esc" class="glass" hidden aria-label="停止互动"><i data-svg="close"></i></button></div>
+  <span class="glass" id="petMessage" aria-live="polite" hidden></span>
+ </section>
+ <div class="tools">
+  <button class="circle" id="trayButton" aria-label="盆景全貌" aria-pressed="false" title="盆景全貌  O"><i data-svg="tray"></i><b>全景</b></button>
+  <button class="circle" id="weatherButton" data-panel="weather" title="天色与画风  Y" aria-label="天色与画风"><i data-svg="weather"></i><b>天色</b></button>
+  <button class="circle" id="photoButton" aria-label="拍照" title="拍照  P"><i data-svg="camera"></i><b>拍照</b></button>
+  <span data-slot="sound"></span>
+  <button class="circle" id="tuneButton" data-panel="settings" aria-label="设置" title="设置  T"><i data-svg="settings"></i><b>设置</b></button>
+  <button class="circle" type="button" id="languageButton" data-language-toggle><i data-svg="language"></i><b><span>English</span></b></button>
+  <button class="circle" id="helpButton" data-lead data-panel="help" aria-label="操作说明" title="操作说明  H"><i data-svg="help"></i></button>
+  <button id="mini" data-lead data-panel="map" aria-label="地图" title="地图  M"><canvas width="318" height="318" id="radar"></canvas><span>N</span><i data-svg="map"></i></button>
+ </div>
+ <section id="stick" data-lead aria-label="方向摇杆"><div><i data-svg="paw"></i></div></section>
+ <section id="walkmode" data-lead><button id="fast" class="circle" title="切换行走、疾跑与慢走" aria-label="切换行走、疾跑与慢走" aria-pressed="false"><i data-svg="speed"></i></button><span id="pace">行走</span></section>
+ <section id="basket" data-kind="" data-phase="">
+  <p id="guide" class="paper" role="status" hidden><span id="guideText"></span><button id="guideStop" aria-label="收起玩具" title="收起  Esc" hidden><i data-svg="close"></i></button></p>
+  <div class="tray" role="group" aria-label="玩具篮"></div>
+ </section>
+ <nav id="dock" data-lead aria-label="动作栏">
+  <button class="main-tool" data-panel="face" id="feel" title="表情  B"><span><img id="mood" alt=""></span><b>表情</b></button>
+  <div id="quick" class="glass"></div>
+  <button class="main-tool" id="hand" title="拖小猫 · 切换提起和按压  G" aria-pressed="false"><span><i data-svg="lift"></i></span><b>提起</b></button>
+ </nav>
+ <div id="tips" data-lead><span><kbd>WASD</kbd> 移动</span><span><kbd>J</kbd> 慢走</span><span><kbd>Y</kbd> 天气与画风</span><span><kbd>Shift</kbd> 疾跑</span><span><i data-svg="mouse"></i> 拖动视角</span><span><kbd>O</kbd> 盆景全貌</span></div>
+ <div id="mobileTips" data-lead>左侧摇杆移动 · 拖空白处转视角 · 双指缩放</div>
+</div>
+<nav id="transport" hidden aria-label="操作记录"></nav>
+<aside id="panel" hidden role="dialog" aria-modal="false" aria-labelledby="panelTitle" tabindex="-1">
+ <div class="panelhead"><h2 id="panelTitle"></h2><button type="button" data-language-toggle><i data-svg="language"></i><span>English</span></button><button id="close" title="关闭" aria-label="关闭"><i data-svg="close"></i></button></div>
+ <div id="sheet"></div>
+</aside>
+<div id="banner" aria-live="polite"></div>
+<div id="stats" hidden></div>
+<div id="photo" hidden><button id="exitPhoto" class="circle" title="退出拍照" aria-label="退出拍照"><i data-svg="close"></i></button>
+<div class="framing glass"><button id="trayPhoto" title="盆景全貌  O" aria-label="盆景全貌"><i data-svg="tray"></i></button><button id="backdrop">背景 · 留白</button></div>
+<div class="photoLang glass"><button type="button" data-language-toggle><i data-svg="language"></i><span>English</span></button></div>
+<div class="shutter glass"><button id="freeze" aria-label="定格"><i data-svg="pause"></i></button><button id="snap" aria-label="保存照片"><i data-svg="camera"></i></button><button id="faceCam" aria-label="正面"><i data-svg="cat"></i></button></div></div>
+<section id="loading" role="status" aria-live="polite">
+ <img src="@@starter@@" alt=""><i></i>
+ <span>@@loading@@</span>
+</section>
+<script type="application/json" id="pages">@@pages@@</script>
+<script type="application/json" id="portraits">@@portraits@@</script>
+<script type="application/json" id="covers">@@covers@@</script>
+<script type="application/json" id="library">@@library@@</script>
+<script type="application/json" id="plainGround">@@plainGround@@</script>
+<script type="application/json" id="routeAtlas">@@routeAtlas@@</script>
+<script type="application/json" id="legacyCoin">@@legacyCoin@@</script>
+<script type="application/octet-stream" id="glb">@@glb@@</script>
+<script type="application/octet-stream" id="shadow">@@shadow@@</script>
+<script type="module">import 'kitten/game/main.mjs'</script>
+<!-- @@license@@ -->
+</body></html>

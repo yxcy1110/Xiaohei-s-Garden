@@ -1,0 +1,289 @@
+/* Added to a test copy only. Every rule starts from a name of our own, so the
+   garden's controls look and lie as before. */
+.flow-tag {
+  position: fixed;
+  z-index: 30;
+  left: max(var(--gap, 12px), env(safe-area-inset-left));
+  top: 30%;
+  display: grid;
+  gap: 1px;
+  min-height: 46px;
+  max-width: 172px;
+  padding: 6px 15px 7px 13px;
+  text-align: left;
+  color: var(--ink, #22463e);
+  background: #fcf6e5;
+  border: 1px solid #dac9a2;
+  border-left: 4px solid var(--pine, #176455);
+  border-radius: 9px 14px 12px 10px;
+  box-shadow: 0 3px 0 #7d5f331c;
+}
+.flow-tag b {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.flow-tag span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #5f7265;
+}
+.flow-tag[data-state='done'] {
+  border-left-color: var(--rust, #c4552a);
+  background: #fff0c4;
+}
+/* A finger that aims a toy or turns the view goes right through it. The game
+   looks up what is under the finger, and the tag would hide the ground. */
+#stage.drag ~ .flow-tag,
+body[data-offering] .flow-tag {
+  opacity: 0.42;
+  pointer-events: none;
+}
+/* Nothing of this belongs into a photograph. */
+#photo:not([hidden]) ~ .flow-tag {
+  display: none;
+}
+
+.flow-card {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  padding: 14px 17px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink, #22463e);
+  background: #fffaec;
+  border: 1px solid #dac9a2;
+  border-radius: 22px;
+  box-shadow: 0 9px 26px #442f1740;
+}
+.flow-card:focus {
+  outline: none;
+}
+.flow-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.flow-card h2 {
+  margin: 0;
+  font: 700 21px/1.35 var(--brush, serif);
+  letter-spacing: 0.04em;
+}
+.flow-card header small,
+.flow-card figcaption,
+.flow-card dt,
+.flow-grid span,
+.flow-lead span {
+  font-size: 12px;
+  color: #5f7265;
+}
+.flow-shut {
+  width: 44px;
+  height: 44px;
+  margin: -4px -7px -4px 0;
+  font-size: 25px;
+  line-height: 1;
+  color: var(--pine, #176455);
+}
+.flow-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 5px 0 9px;
+}
+.flow-lead > div b {
+  display: block;
+  font-size: 40px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.flow-lead small,
+.flow-grid small {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.flow-lead strong {
+  padding: 5px 13px;
+  font: 700 19px/1.4 var(--brush, serif);
+  color: #fff8e8;
+  background: var(--pine, #176455);
+  border-radius: 8px 12px 9px 13px;
+}
+.flow-card[data-level='mixed'] .flow-lead strong,
+.flow-card[data-level='even'] .flow-lead strong {
+  color: #5a4214;
+  background: #ffdd79;
+}
+.flow-card[data-level='slow'] .flow-lead strong,
+.flow-card[data-level='gap'] .flow-lead strong {
+  background: var(--rust, #c4552a);
+}
+.flow-card[data-level='short'] .flow-lead strong {
+  background: #6f796b;
+}
+.flow-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.flow-grid > div {
+  padding: 7px 3px 6px;
+  text-align: center;
+  background: #f4eed8;
+  border-radius: 12px;
+}
+.flow-grid b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.flow-grid small {
+  margin-left: 1px;
+  font-size: 11px;
+}
+.flow-grid span {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.flow-card figure {
+  margin: 10px 0 0;
+}
+.flow-card figure svg {
+  width: 100%;
+  height: 40px;
+  stroke: none;
+  fill: #6d9d7c;
+  border-bottom: 1px solid #dac9a2;
+}
+.flow-card figure .late {
+  fill: #dd7a35;
+}
+.flow-card p {
+  margin: 9px 0 0;
+}
+.flow-note {
+  padding: 8px 11px;
+  background: #fff0c4;
+  border-radius: 11px;
+}
+.flow-card[data-level='gap'] .flow-note {
+  margin: 0 0 9px;
+  font-weight: 650;
+  color: #7c2f12;
+  background: #ffe3cf;
+}
+.flow-card .flow-method {
+  font-size: 12px;
+  color: #5f7265;
+}
+.flow-rows {
+  margin: 7px 0 0;
+}
+.flow-rows > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px dashed #e4dabb;
+}
+.flow-rows dt {
+  flex: none;
+}
+.flow-rows dd {
+  flex: 1;
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.flow-rows i {
+  flex: none;
+  min-width: 40px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  color: #6f796b;
+}
+.flow-rows i[data-sense='1'] {
+  color: #176455;
+}
+.flow-rows i[data-sense='-1'] {
+  color: #b3431b;
+}
+.flow-versus {
+  margin-top: 13px;
+}
+.flow-versus select {
+  width: 100%;
+  height: 44px;
+  padding: 0 11px;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  background: #f4eed8;
+  border: 1px solid #dac9a2;
+  border-radius: 12px;
+}
+.flow-card .actions button,
+.flow-entry .actions button {
+  min-height: 44px;
+}
+.flow-card summary {
+  padding: 14px 2px 11px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The page forbids selecting. Without a clipboard a long press has to do. */
+.flow-card pre {
+  max-height: 190px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  touch-action: pan-y;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  background: #f4eed8;
+  border-radius: 12px;
+}
+@media (max-width: 389px), (max-width: 760px) and (max-height: 540px) and (orientation: landscape) {
+  .flow-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  /* The slip and the stick need all of the left edge. On the right there is
+     room between the little map and the button for the pace. */
+  .flow-tag {
+    left: auto;
+    right: max(var(--gap, 12px), env(safe-area-inset-right));
+    top: calc(var(--top, 12px) + 88px);
+  }
+  .flow-card {
+    width: min(720px, calc(100vw - 20px));
+    padding: 9px 16px 12px;
+  }
+  .flow-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+  }
+}

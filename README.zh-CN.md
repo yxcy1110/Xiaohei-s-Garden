@@ -1,6 +1,6 @@
 # 小黑 · 溪畔小院
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [在线游玩](https://yxcy1110.github.io/Xiaohei-s-Garden/garden-zh.html?lang=zh-Hans)
 
 ## 创作参考
 
@@ -22,6 +22,8 @@
 小黑会自己去溪边喝水、在草地上追球，困了就找地方打盹。你可以绕着小院看日出、下雪和春天的冰面融化，也可以接手控制，让小猫跑跳、游泳，或者把它提起来再松手。
 
 ## 如何运行
+
+每次推送到 `main`，[自动发布工作流](.github/workflows/pages.yml) 会检查素材和翻译，构建中英文页面，再将 `dist/` 目录里的内容发布到 GitHub Pages。
 
 用支持 WebGL 2 的浏览器打开 `garden-zh.html` 或 `garden-en.html`，推荐 Chrome 或 Edge。任意一个文件都能独立离线游玩。若还要从设置打开动作室、作品页和手册，请保留完整的 `dist/` 目录。
 

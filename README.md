@@ -1,6 +1,6 @@
 # Xiaohei's Garden
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Play online](https://yxcy1110.github.io/Xiaohei-s-Garden/garden-en.html?lang=en)
 
 ## Creative references
 
@@ -22,6 +22,8 @@ Xiaohei's Garden is an interactive Three.js demo you can play offline.
 Xiaohei wanders between a farmhouse, a stone bridge and a lily pond. Watch the light move across the courtyard, offer a toy, or take the lead. The kitten can walk, run, swim and jump. You can also pick it up and see it land and return to its activity.
 
 ## Run the demo
+
+Each push to `main` runs [the Pages workflow](.github/workflows/pages.yml). It checks the assets and translations, builds both languages, and publishes the contents of `dist/` to GitHub Pages.
 
 Open either `garden-en.html` or `garden-zh.html` in a WebGL 2 browser such as Chrome or Edge. Each file is a complete offline game. Keep the entire `dist/` folder together to use the editor, gallery and guides from Settings.
 

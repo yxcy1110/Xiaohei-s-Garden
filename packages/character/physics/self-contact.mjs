@@ -49,21 +49,36 @@ function addBox(s, a, x, y, z) {
 // order at both ends separates their linear interpolants throughout.
 // Keep borderline pairs for the full solver, including round-off in
 // the weighted differences used by check().
+function dot(p, a, x, y, z) {
+  return p[a] * x + p[a + 1] * y + p[a + 2] * z
+}
+function across(p, a, b, c, d, e, f, x, y, z, pad) {
+  const low = Math.min(dot(p, a, x, y, z), dot(p, b, x, y, z), dot(p, c, x, y, z))
+  const high = Math.max(dot(p, d, x, y, z), dot(p, e, x, y, z), dot(p, f, x, y, z))
+  return low - high > pad
+}
 function separated(p, old, a, b, c, d, e, f) {
   const margin = gap + 1e-9
-  for (let k = 0; k < 3; k++, a++, b++, c++, d++, e++, f++) {
+  for (let k = 0; k < 3; k++) {
     if (
-      Math.min(p[a], p[b], p[c]) > Math.max(p[d], p[e], p[f]) + margin &&
-      Math.min(old[a], old[b], old[c]) > Math.max(old[d], old[e], old[f]) + margin
+      Math.min(p[a + k], p[b + k], p[c + k]) > Math.max(p[d + k], p[e + k], p[f + k]) + margin &&
+      Math.min(old[a + k], old[b + k], old[c + k]) > Math.max(old[d + k], old[e + k], old[f + k]) + margin
     )
       return true
     if (
-      Math.min(p[d], p[e], p[f]) > Math.max(p[a], p[b], p[c]) + margin &&
-      Math.min(old[d], old[e], old[f]) > Math.max(old[a], old[b], old[c]) + margin
+      Math.min(p[d + k], p[e + k], p[f + k]) > Math.max(p[a + k], p[b + k], p[c + k]) + margin &&
+      Math.min(old[d + k], old[e + k], old[f + k]) > Math.max(old[a + k], old[b + k], old[c + k]) + margin
     )
       return true
   }
-  return false
+  // Often a paw and the belly are only separated diagonally. Project
+  // onto the line joining the current triangle centres. The same axis
+  // must separate both endpoints, with the gap scaled by its length.
+  const x = p[a] - p[d] + p[b] - p[e] + p[c] - p[f],
+    y = p[a + 1] - p[d + 1] + p[b + 1] - p[e + 1] + p[c + 1] - p[f + 1],
+    z = p[a + 2] - p[d + 2] + p[b + 2] - p[e + 2] + p[c + 2] - p[f + 2]
+  const pad = margin * Math.sqrt(x * x + y * y + z * z)
+  return across(p, a, b, c, d, e, f, x, y, z, pad) && across(old, a, b, c, d, e, f, x, y, z, pad)
 }
 // Invert the immutable 24-node stencil once. A floor or self-contact
 // projection between solve() and finish() usually moves just a few nodes.
@@ -74,9 +89,16 @@ function readback(s, members) {
   for (let j = 1; j <= s.n; j++) first[j] += first[j - 1]
   const next = first.slice()
   for (const i of members) for (let j = 24 * i; j < 24 * i + 24; j++) rows[next[s.ids[j]]++] = i
-  return { first, rows, dirty: new Uint8Array(s.nc), base: s.rig.cPose.slice(), valid: false }
+  // Group adjacent control indices for the dense kernel (five runs in this mesh).
+  const ranges = []
+  for (const i of members.slice().sort()) {
+    if (ranges.at(-1) === i) ranges[ranges.length - 1]++
+    else ranges.push(i, i + 1)
+  }
+  return { ranges, first, rows, dirty: new Uint8Array(s.nc), base: s.rig.cPose.slice(), valid: false }
 }
 export class SelfContact {
+  #generation = 0
   constructor(s) {
     this.s = s
     const K = s.K,
@@ -113,8 +135,9 @@ export class SelfContact {
     this.mark = new Int32Array(s.n)
     this.coeff = new Float64Array(s.n)
     this.ids = new Uint16Array(96)
-    // Both link arrays index at most 32000 entries, with -1 for the end.
-    this.head = new Int16Array(32768)
+    // A head packs a positive generation and a 16-bit link. Chains
+    // still hold at most 32000 entries with -1 for the end.
+    this.head = new Int32Array(32768)
     this.nodes = new Uint16Array(32000)
     this.next = new Int16Array(32000)
     this.seen = new Uint32Array(tri.length / 3)
@@ -168,6 +191,9 @@ export class SelfContact {
       dirty.fill(0)
     }
     const mask = s.detached?.mask
+    // A full sweep uses the same precision and signed weights as skinning.
+    // Keep the sparse finish pass and its masked controls on the plain loop.
+    const sampled = !reuse && s.binding?.sample(delta, base, readback.ranges)
     let shift = 0
     for (let k = 0; k < members.length; k++) {
       const i = members[k],
@@ -189,6 +215,10 @@ export class SelfContact {
         a = p[j]
         b = p[j + 1]
         c = p[j + 2]
+      } else if (sampled) {
+        p[j] = a = sampled[j]
+        p[j + 1] = b = sampled[j + 1]
+        p[j + 2] = c = sampled[j + 2]
       } else {
         for (let l = i * 24, n = l + 24; l < n; l++) {
           const t = 3 * ids[l],
@@ -255,7 +285,12 @@ export class SelfContact {
     this.boxes(rb)
     const { head, nodes, next, box: b, seen } = this
     this.which = which
-    head.fill(-1)
+    // Start an empty grid without clearing all 32768 buckets per pair.
+    if (this.#generation === 0x7fff) {
+      head.fill(0)
+      this.#generation = 0
+    }
+    const stamp = ++this.#generation << 16
     let n = 0,
       total = 0
     for (let k = 0; k < rb.tri.length; k++) {
@@ -282,21 +317,18 @@ export class SelfContact {
           for (let z = z0; z <= z1; z++) {
             const a = hash(x, y, z)
             nodes[n] = i
-            next[n] = head[a]
-            head[a] = n++
+            next[n] = head[a] >= stamp ? head[a] & 0xffff : -1
+            head[a] = stamp | n++
           }
     }
     // Reserve once per region, outside the hot triangle loop.
-    this.ticket = reserveMarks(seen, this.ticket, ra.tri.length)
-    // No target triangles survived. Keep the same query numbering.
-    if (!n) {
-      this.ticket += ra.tri.length
-      return
-    }
+    let ticket = reserveMarks(seen, this.ticket, ra.tri.length)
+    this.ticket = ticket + ra.tri.length
+    if (!n) return
     for (let k = 0; k < ra.tri.length; k++) {
       const i = ra.tri[k],
         u = 6 * i,
-        tick = ++this.ticket
+        tick = ++ticket
       // The region encloses all its triangles at both ends of the sweep.
       // Apply the same gap before walking the grid for this query.
       if (!overlap(b, u, rb.box, 0)) continue
@@ -317,7 +349,9 @@ export class SelfContact {
       for (let x = left; x <= right; x++)
         for (let y = down; y <= up; y++)
           for (let z = back; z <= front; z++) {
-            for (let l = head[hash(x, y, z)]; l !== -1; l = next[l]) {
+            const start = head[hash(x, y, z)]
+            if (start < stamp) continue
+            for (let l = start & 0xffff; l !== -1; l = next[l]) {
               const j = nodes[l]
               if (seen[j] === tick) continue
               seen[j] = tick

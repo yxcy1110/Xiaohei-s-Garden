@@ -134,22 +134,25 @@ class Sole {
     const { renderOffsets: o, renderColumns: c, renderWeights: a } = r.K
     const { ids, buf, zone } = this
     let low = 10
-    for (let j = 0, k = 0; j < ids.length; j++, k += 3) {
-      const i = ids[j]
-      let x = 0,
-        y = 0,
-        z = 0
-      for (let m = o[i]; m < o[i + 1]; m++) {
-        const b = a[m],
-          u = 3 * c[m]
-        x += data[u] * b
-        y += data[u + 1] * b
-        z += data[u + 2] * b
+    if (g.plane.sampler) low = g.plane.sampler.sole(data, ids, buf)
+    else {
+      for (let j = 0, k = 0; j < ids.length; j++, k += 3) {
+        const i = ids[j]
+        let x = 0,
+          y = 0,
+          z = 0
+        for (let m = o[i]; m < o[i + 1]; m++) {
+          const b = a[m],
+            u = 3 * c[m]
+          x += data[u] * b
+          y += data[u + 1] * b
+          z += data[u + 2] * b
+        }
+        buf[k] = x
+        buf[k + 1] = y
+        buf[k + 2] = z
+        low = Math.min(low, y)
       }
-      buf[k] = x
-      buf[k + 1] = y
-      buf[k + 2] = z
-      low = Math.min(low, y)
     }
     if (low > 0.195) return
     let x = 0,

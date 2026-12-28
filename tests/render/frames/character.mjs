@@ -12,10 +12,11 @@ import { launch, monitor } from '#tools/qa/browser.mjs'
 import { costOf, look } from '../mobile/cost.mjs'
 import { locales } from '#game/world/terrain/terrain.mjs'
 
-export function installRoute({ x, z, act }) {
+export function installRoute({ x, z, act, disableLens }) {
   const w = window.meadow,
     k = w.kit,
     gl = w.renderer.getContext()
+  if (disableLens) w.graphics.setDepthOfField?.(false)
   let hidden = document.hidden ? 1 : 0
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hidden++
@@ -34,6 +35,7 @@ export function installRoute({ x, z, act }) {
     hidden,
     buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
     style: w.styleName,
+    depthOfField: !!w.depthOfField,
     constraints: !!k.s.constraints,
     binding: !!k.s.binding,
     failed: k.s.failed
@@ -80,7 +82,7 @@ export function installRoute({ x, z, act }) {
   window.characterRoute = { sample, setup }
 }
 
-async function run({ baseline, file, out, warmups, act }) {
+async function run({ baseline, file, out, warmups, act, 'no-lens': disableLens }) {
   assert.ok(Number.isSafeInteger(warmups) && warmups >= 1)
   // Four extra draws include the pose queue and the return to standing.
   const frames = act ? Math.ceil((loadClip('game', act).end * TICKS_PER_FRAME) / 3) + 4 : 100,
@@ -103,7 +105,7 @@ async function run({ baseline, file, out, warmups, act }) {
       url.search = 'test=1'
       await p.goto(url.href)
       await p.waitForSelector('#stage[data-ready=true]', { timeout: 60000 })
-      await p.evaluate(installRoute, { ...locales.find(v => v.id === 'bend'), act })
+      await p.evaluate(installRoute, { ...locales.find(v => v.id === 'bend'), act, disableLens })
       const tab = await p.context().newCDPSession(p)
       await tab.send('Performance.enable', { timeDomain: 'threadTicks' })
       visits[version] = async (warm = false) => {
@@ -123,6 +125,7 @@ async function run({ baseline, file, out, warmups, act }) {
             !after.workers.error
         )
         assert.ok(after.workers.workers > 0)
+        if (disableLens) assert.equal(after.depthOfField, false)
         if (act) assert.ok(r.actions.includes(act), r.actions.join(' → '))
         assert.equal(cost.steps, frames * 3)
         assert.equal(after.workers.late, before.workers.late)
@@ -158,6 +161,7 @@ if (isMain(import.meta.url)) {
     options: {
       baseline: { type: 'string' },
       act: { type: 'string' },
+      'no-lens': { type: 'boolean' },
       warmups: { type: 'string', default: '3' },
       file: { type: 'string', default: page('game') },
       out: { type: 'string', default: report('render', 'character-cpu.json') }

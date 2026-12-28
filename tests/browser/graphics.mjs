@@ -60,6 +60,7 @@ const read = () =>
     })
     return {
       values: w.graphics.values,
+      depthOfField: w.depthOfField,
       gl: [r.getContext().drawingBufferWidth, r.getContext().drawingBufferHeight],
       enabled: r.shadowMap.enabled && r.shadowMap.autoUpdate,
       shadows,
@@ -232,6 +233,8 @@ try {
   await settings()
   const initial = await read()
   verify(initial, '精细', profiles.精细)
+  const lens = p.locator('#depthOfField')
+  assert.ok(initial.depthOfField && (await lens.isChecked()))
   const shadow = await compareShadows()
   assert.equal(shadow.links, 0)
   assert.ok(shadow.off > 0.1 && shadow.off > shadow.on * 5, JSON.stringify(shadow))
@@ -254,17 +257,24 @@ try {
   }
   const tuned = await read()
   verify(tuned, '自定义', custom)
+  assert.ok(tuned.depthOfField && (await lens.isChecked()))
   assert.equal(tuned.programs, initial.programs)
   await snap('分项画质')
+  await lens.uncheck()
   await p.reload()
   await settings()
   const saved = await read()
   verify(saved, '自定义', custom)
+  assert.equal(saved.depthOfField, false)
+  assert.equal(await lens.isChecked(), false)
   assert.equal(saved.map, false)
   assert.equal(saved.programs, initial.programs)
   await p.locator('[data-budget="均衡"]').click()
   const balanced = await read()
   verify(balanced, '均衡', profiles.均衡)
+  assert.equal(balanced.depthOfField, false)
+  await lens.check()
+  assert.ok(await p.evaluate(() => window.meadow.depthOfField))
   assert.equal(balanced.programs, saved.programs)
   assert.equal(balanced.receivers, initial.receivers)
   await p.setViewportSize({ width: 390, height: 844 })

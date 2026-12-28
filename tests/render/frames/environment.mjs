@@ -1,5 +1,6 @@
 // node tests/render/frames/environment.mjs [--baseline old-garden.html] [--file dist/garden-zh.html]
 // Add --lens to compare depth of field on and off in the same build.
+// Use --no-lens to compare with older builds that lack this effect.
 // WebGL calls are wrapped to count submissions. Run timing tests separately.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -16,9 +17,11 @@ const { values } = parseArgs({
   options: {
     baseline: { type: 'string' },
     file: { type: 'string', default: page('game') },
-    lens: { type: 'boolean' }
+    lens: { type: 'boolean' },
+    'no-lens': { type: 'boolean' }
   }
 })
+assert.ok(!(values.lens && values['no-lens']), '--lens 与 --no-lens 不能同时使用')
 const viewport = { width: 2008, height: 1443 },
   order = [0, 1, 8, 4, 5, 3, 2, 7, 6, 9],
   output = (...parts) => report('render', values.lens ? 'lens' : 'environment', ...parts)
@@ -48,8 +51,13 @@ async function visit(p, file, kind) {
   url.search = 'test=1&sync=1'
   await p.goto(url.href)
   await p.waitForSelector('#stage[data-ready=true]')
-  if (values.lens)
-    await p.evaluate(enabled => window.meadow.graphics.setDepthOfField(enabled), kind === 'current')
+  const lens = values.lens ? kind === 'current' : values['no-lens'] ? false : undefined
+  const depthOfField = await p.evaluate(enabled => {
+    const w = window.meadow
+    if (enabled !== undefined) w.graphics.setDepthOfField?.(enabled)
+    return !!w.depthOfField
+  }, lens)
+  if (lens !== undefined) assert.equal(depthOfField, lens)
   await p.evaluate(namePasses)
   const rows = []
   for (const i of order) {
@@ -60,7 +68,7 @@ async function visit(p, file, kind) {
     assert.ok(frame.draws && frame.triangles, name + ' 没有绘制')
     rows.push({ i, name, image, ...frame })
   }
-  return { file, hash: fileHash(file), rows }
+  return { file, hash: fileHash(file), depthOfField, rows }
 }
 
 // SSIM on non-overlapping 8×8 luma blocks. Include the short bottom row

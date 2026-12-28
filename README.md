@@ -65,6 +65,8 @@ Start with **Fetch** in the toy basket. Click a patch of grass a short distance 
 
 Each visit starts in **Free roam**. Enable **Thought bubbles** in Settings to see mood and activity hints. To record a session, choose **Start recording** in Settings. The file stores inputs and replay data. Motion and replay files work in both languages.
 
+On desktop, depth of field is on by default. Focus follows Xiaohei and the background sharpens as you zoom out to the full garden. Turn it off under **Settings → Graphics → Depth of field**. Changing graphics presets preserves your choice. Handheld mode keeps the entire scene in focus.
+
 ## Cat antics
 
 In the garden, choose **Settings → Take control**, then **More → Cat antics**. Try 16 actions, including washing with both paws, scratching an ear, stalking, swatting, hopping sideways and sitting up for a hug. In the studio, open **Library → Cat antics** to loop, edit and save the same clips.
@@ -101,6 +103,8 @@ node tests/render/frames/environment.mjs --baseline ../garden-before.html
 ```
 
 The first command measures CPU time per draw, including work by the pose workers. It plays the entire rapid swat sequence on the bridge. Omit `--act 连环拍` for the navigation and jumping route. The second command compares draw calls, triangle counts and images at ten viewpoints. Use `pnpm run test:performance` for live frame timings.
+
+Both commands use each build’s default depth of field. Add `--no-lens` to match an older build that lacks this effect. To compare the current build with the effect on and off, run `node tests/render/frames/environment.mjs --lens`.
 
 ## License
 

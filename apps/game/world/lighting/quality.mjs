@@ -138,12 +138,12 @@ export function graphics(w, persistent, handset = mobile) {
   }
   // The lens is independent of the graphics preset. Switching it must not
   // persist temporary graphics changes or reallocate the shadow map.
-  w.depthOfField = false
+  w.depthOfField = !handset
   if (persistent && !handset) {
     try {
-      w.depthOfField = localStorage.getItem(depthKey) === 'true'
+      w.depthOfField = localStorage.getItem(depthKey) !== 'false'
     } catch {
-      /* keep the full scene in focus */
+      /* keep the desktop default */
     }
   }
   function setDepthOfField(on) {

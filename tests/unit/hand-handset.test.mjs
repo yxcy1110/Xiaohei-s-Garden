@@ -539,7 +539,7 @@ function sheet(html = '') {
 }
 const slider = (key, name) => `<label>${name}<input data-key="${key}"></label>`,
   toggle = (id, title) => `<label>${title}<input id="${id}"></label>`
-test('电脑景深开关独立于画质档，检查页只在本次切换，手机不使用', () => {
+test('电脑默认开启景深，单独记住关闭选择，检查页只在本次切换，手机不使用', () => {
   const picture = 'kitten.graphics.05',
     old = JSON.stringify(profiles.均衡),
     { box, value } = drawer([[picture, old]]),
@@ -560,39 +560,42 @@ test('电脑景深开关独立于画质档，检查页只在本次切换，手�
   }
   try {
     const { w, panel, flip } = visit()
-    assert.equal(w.depthOfField, false)
+    assert.equal(w.depthOfField, true)
+    assert.match(panel.markup(), /id="depthOfField"[^>]*checked/)
     assert.equal(box.size, 1)
     assert.equal(translate('景深'), 'Depth of field')
     const note = panel.markup().match(/id="depthNote">([^<]*)/)[1]
     assert.doesNotMatch(translate(note), /\p{Script=Han}/u)
     // A temporary quality change must stay temporary when the lens is saved.
     w.graphics.apply(profiles.特写, false)
-    flip(true)
-    assert.deepEqual([w.depthOfField, w.drawn, w.graphics.values], [true, true, profiles.特写])
-    assert.match(panel.markup(), /id="depthOfField"[^>]*checked/)
+    flip(false)
+    assert.deepEqual([w.depthOfField, w.drawn, w.graphics.values], [false, false, profiles.特写])
+    assert.doesNotMatch(panel.markup(), /id="depthOfField"[^>]*checked/)
     assert.equal(box.get(picture), old)
     const again = visit()
-    assert.deepEqual([again.w.graphics.values, again.w.depthOfField], [profiles.均衡, true])
+    assert.deepEqual([again.w.graphics.values, again.w.depthOfField], [profiles.均衡, false])
     again.panel.change('preset', '精细')
-    assert.equal(again.w.depthOfField, true)
+    assert.equal(again.w.depthOfField, false)
     const check = visit(false)
-    assert.equal(check.w.depthOfField, false)
-    check.flip(true)
-    assert.equal(check.w.drawn, true)
+    assert.equal(check.w.depthOfField, true)
     check.flip(false)
     assert.equal(check.w.drawn, false)
+    check.flip(true)
+    assert.equal(check.w.drawn, true)
     const phone = visit(true, true)
     assert.doesNotMatch(phone.panel.markup(), /depthOfField/)
     phone.flip(true)
     assert.equal(phone.w.depthOfField, false)
-    assert.equal(visit().w.depthOfField, true)
-    again.flip(false)
     assert.equal(visit().w.depthOfField, false)
+    again.flip(true)
+    assert.equal(visit().w.depthOfField, true)
+    assert.equal(visit(true, true).w.depthOfField, false)
     const restore = put('localStorage', refuse)
     try {
       const blocked = visit()
-      blocked.flip(true)
-      assert.equal(blocked.w.drawn, true)
+      assert.equal(blocked.w.depthOfField, true)
+      blocked.flip(false)
+      assert.equal(blocked.w.drawn, false)
       assert.match(blocked.w.message, /只在这次有效/)
     } finally {
       restore()

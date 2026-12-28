@@ -13,7 +13,9 @@ const { p, b, remote, errors, snap } = await open({ app: 'shelf' })
 const reports = []
 // Everything the kitten does in the yard is in the table of the garden, once.
 const moves = Object.fromEntries(sections)
-const listed = [...moves.反应, ...moves.日常与游戏, '舔爪'].map(id => motionFile('game', id)).sort()
+const listed = [...moves.反应, ...moves.日常与游戏, ...moves.猫咪百态, '舔爪']
+  .map(id => motionFile('game', id))
+  .sort()
 try {
   for (const name of ['garden', 'studio']) {
     const file = path.join(output, 'help', name + '.html')

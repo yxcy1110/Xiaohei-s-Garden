@@ -15,7 +15,6 @@ export const messages = {
   已导出: 'Exported',
   '已生成可编辑的动作 JSON': 'Editable clip JSON saved',
   已载入: 'Loaded',
-  '已恢复示范，可撤销': 'Example restored. You can undo this.',
   '文件超过 8 MB': 'File exceeds 8 MB',
   提起与落地: 'Lift and land',
   完整构图: 'Full view',

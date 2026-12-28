@@ -80,7 +80,7 @@ function arrive(q, a, d) {
   const { trip } = a
   visited(q, trip.place)
   if (trip.ashore) visited(q, trip.ashore)
-  a.after = a.soaked && Object.hasOwn(d.lib, '甩头') ? '甩头' : pastime(q, d, trip.place)
+  a.after = pastime(q, d, trip.place, a.soaked)
   a.ending = trip.fled ? '这里淋不到雨' : trip.wet ? '游了一圈，甩甩水' : '逛到了' + trip.place
   return true
 }

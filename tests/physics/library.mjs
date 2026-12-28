@@ -17,6 +17,10 @@ import { jobs, batchesByCost } from '#tools/qa/run.mjs'
 import { fileURLToPath } from 'node:url'
 
 const steps = [0, 0.23, 0.5, 0.75, 1]
+// Some contacts last less than one display frame. An optional denser pass
+// checks the very same trajectory at each physics tick, including releases.
+const substeps = isMainThread ? process.argv.includes('--substeps') : workerData.substeps
+const density = substeps ? TICKS_PER_FRAME : 1
 function check(clips, full) {
   const counts = {},
     hashes = {},
@@ -42,7 +46,7 @@ function check(clips, full) {
   }
   for (const [id, m] of clips) {
     const sampleAt = steps.map(x => Math.round(m.end * x))
-    const frames = full ? Array.from({ length: m.end + 1 }, (_, i) => i) : sampleAt
+    const frames = full ? Array.from({ length: m.end * density + 1 }, (_, i) => i / density) : sampleAt
     let sim, flight
     if (full) {
       r.pose(sample(m, 0))
@@ -55,8 +59,9 @@ function check(clips, full) {
     }
     for (const f of frames) {
       if (full) {
-        for (let t = sim.body.step + 1; t <= f * TICKS_PER_FRAME; t++) stepReview(r, sim, flight, m, t)
-        assert.equal(sim.body.step, f * TICKS_PER_FRAME, id + ' 时钟步数')
+        const tick = Math.round(f * TICKS_PER_FRAME)
+        for (let t = sim.body.step + 1; t <= tick; t++) stepReview(r, sim, flight, m, t)
+        assert.equal(sim.body.step, tick, id + ' 时钟步数')
         sim.skin(out)
         measure('soft', id, f, sim)
       } else r.pose(sample(m, f))
@@ -72,7 +77,7 @@ function check(clips, full) {
 }
 function workerSubset(clips) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: clips })
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { clips, substeps } })
     let data
     w.once('message', result => {
       data = result
@@ -108,26 +113,24 @@ async function sweep(clips) {
     }
   }
   assert.equal(result.clips, clips.length)
-  const frames = clips.reduce((n, [, m]) => n + m.end + 1, 0)
+  const frames = clips.reduce((n, [, m]) => n + m.end * density + 1, 0)
   for (const mode of ['soft', 'rig']) assert.equal(result.counts[mode].poses, frames)
   return result
 }
-if (!isMainThread) parentPort.postMessage(workerData.map(row => [row[0], check([row], true)]))
+if (!isMainThread) parentPort.postMessage(workerData.clips.map(row => [row[0], check([row], true)]))
 else {
   const library = [
     ...Object.entries(gameLibrary()),
     ...studioLibrary({ covers: false }).map(v => [v.id, v.clip])
   ]
-  const full = process.argv.includes('--full')
-  const ids = process.argv.slice(2).filter(a => a !== '--full')
+  const full = substeps || process.argv.includes('--full')
+  const ids = process.argv.slice(2).filter(a => a !== '--full' && a !== '--substeps')
   const clips = ids.length ? library.filter(([id]) => ids.includes(id)) : library
   assert.ok(clips.length && (!ids.length || clips.length === ids.length), '请使用动作文件名，省略 .json')
   const results = full ? await sweep(clips) : check(clips, false)
   assert.equal(Object.keys(results.hashes).length, clips.length * steps.length, '动作标识重复')
-  writeJson(
-    report('physics', ids.length ? 'selected-clips.json' : full ? 'full-clips.json' : 'clips.json'),
-    results
-  )
+  const file = ids.length ? 'selected-clips' : substeps ? 'substeps' : full ? 'full-clips' : 'clips'
+  writeJson(report('physics', file + '.json'), results)
   console.log(clips.length, '个动作', results.counts)
   for (const q of Object.values(results.counts)) {
     assert.equal(q.flips, 0, '四面体翻转')

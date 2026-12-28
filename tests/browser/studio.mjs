@@ -20,7 +20,13 @@ async function setFrame(t) {
 }
 async function load(path) {
   await p.setInputFiles('#file', path)
-  await p.waitForFunction(() => document.querySelector('#status').textContent === '已载入')
+  // Successive imports share the same status. Wait for the editor to finish
+  // reading this particular file before seeking within its timeline.
+  await p.waitForFunction(
+    () =>
+      !document.querySelector('#file').files.length &&
+      document.querySelector('#status').textContent === '已载入'
+  )
 }
 async function saved(name) {
   const promise = p.waitForEvent('download')
@@ -74,6 +80,20 @@ try {
   await stageState(p, { view: 'three' })
   await p.click('#handles')
   await snap('调整下蹲三视图', stage)
+  await p.click('#bones')
+  const overlay = stage.locator('#rigdraw')
+  await overlay.locator('svg .bone').first().waitFor()
+  const markers = await overlay.locator('svg').evaluateAll(views =>
+    views.map(view => ({
+      links: view.querySelectorAll('.bone').length,
+      tail: view.querySelectorAll('.joint.tail').length,
+      finite: !/NaN|Infinity/.test(view.innerHTML)
+    }))
+  )
+  assert.deepEqual(markers, Array(3).fill({ links: 9, tail: 13, finite: true }))
+  await snap('脊柱四肢与尾巴三视图', stage)
+  await p.click('#bones')
+  await overlay.waitFor({ state: 'hidden' })
   await p.click('#triple')
   await p.click('#handles')
   await p.click('#lift')
@@ -128,6 +148,50 @@ try {
   await setFrame(12)
   reportData.panel = await checkPanel(p)
   console.log('控制面板', reportData.panel)
+  await p.click('#new')
+  await p.click('[data-example="疾跑"]')
+  await stageState(p, { playing: true })
+  assert.equal((await current()).clip.name, loadClip('game', '疾跑').name)
+  await overlay.waitFor({ state: 'visible' })
+  assert.equal(await overlay.locator('.bone').count(), 9)
+  await p.click('#play')
+  await setFrame(3)
+  await snap('疾跑骨架', stage)
+  for (const width of [900, 390, 320]) {
+    await p.setViewportSize({ width, height: 840 })
+    await p.click('#bones')
+    await overlay.waitFor({ state: 'hidden' })
+    await p.click('#bones')
+    await overlay.waitFor({ state: 'visible' })
+    const controls = await p.locator('.toolbar').evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return ['bones', 'handles'].every(id => {
+        const button = document.getElementById(id).getBoundingClientRect()
+        return button.width > 0 && button.left >= box.left && button.right <= box.right
+      })
+    })
+    assert.ok(controls, '窄屏上的骨架和手柄开关 ' + width)
+  }
+  await p.setViewportSize({ width: 390, height: 844 })
+  await p.click('#new')
+  const portrait = p.locator('[data-example="连环拍"] img')
+  await portrait.evaluate(img => img.decode())
+  assert.equal(await portrait.evaluate(img => getComputedStyle(img).objectFit), 'contain')
+  await p.click('[data-example="连环拍"]')
+  await stageState(p, { playing: true })
+  await p.click('#play')
+  await setFrame(13)
+  assert.equal(await p.getAttribute('#loop', 'aria-pressed'), 'true')
+  assert.equal((await current()).clip.once, true, '动作室循环预览不能改动游戏的单次播放设置')
+  assert.ok(await p.locator('#toast').isHidden(), '预览提示不应遮住前爪')
+  assert.equal(await p.inputValue('#num-FL-wind'), '99')
+  await p.locator('#groups').evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await p.click('[data-group="FR"]')
+  await setFrame(30)
+  assert.equal(await p.inputValue('#num-FR-wind'), '98')
+  await setFrame(34)
+  assert.equal(await p.inputValue('#num-FR-wind'), '0')
+  await snap('连环拍右爪落地', stage)
   assert.deepEqual([...errors, ...remote], [])
   writeJson(report('browser', 'studio.json'), reportData)
 } catch (error) {

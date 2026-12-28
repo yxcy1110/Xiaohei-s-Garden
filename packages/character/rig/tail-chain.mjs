@@ -25,10 +25,8 @@ function mean(c, ids, x) {
 const a = v(),
   b = v(),
   z = v(),
-  u = v(),
-  w = v(),
-  p0 = v(),
-  p1 = v(),
+  d = v(),
+  tangent = v(),
   q0 = q()
 function rimNormal(c, rim, center, out) {
   out.set(0, 0, 0)
@@ -157,8 +155,14 @@ export class TailUnit {
       }
     })
     this.length = arc
-    for (const l of this.links) l.s = l.offset / arc
     for (const l of this.links) {
+      const s = (l.s = l.offset / arc)
+      // Interpolate the three keyed lags along the actual arc. The shorter
+      // rings at the cap shouldn't make the tip disproportionately floppy.
+      l.middle = S(s, 0.12, 0.5)
+      l.tip = S(s, 0.5, 0.9)
+      l.flex = S(s, 0.035, 0.98)
+      l.drag = 0.2 + 0.81 * S(s, -0.125, 0.86)
       l.relative = ids.slice(l.i * 20, l.i === 11 ? 256 : l.i * 20 + 20).map(id => ({
         id,
         local: v()
@@ -199,6 +203,10 @@ export class TailUnit {
   }
   aim(p, motion) {
     const { links, n, hip } = this
+    // The deepest ordinary crouch reaches 49. Start the side sweep above
+    // that, and ease into the final shape before the hips settle at 92.
+    const hanging = p['tail.drape'] * 0.01,
+      seated = hanging * S(Math.max(p['action.sit'], p['action.upright'] || 0), 50, 90)
     for (const l of links) {
       const s = l.s,
         A = S(s, 0.02, 0.74),
@@ -213,20 +221,29 @@ export class TailUnit {
       l.stretch = 1 + (p['tail.extend'] || 0) * 0.01 * S(s, 0.012, 0.236) * (1 - 0.62 * S(s, 0.74, 1))
       l.scale /= Math.sqrt(l.stretch)
       const fraction = 0.82 + 0.18 * S(s, 0.04, 0.35)
-      const hanging = p['tail.drape'] * 0.01
       const rest = -57 - 5 * S(s, 0, 0.33) + 62 * S(s, 0.413, 0.896)
       const raised = -24 - 2 * S(s, 0, 0.35) + 22 * S(s, 0.35, 0.95)
       const root = (p['tail.root'] || 0) * (1 - S(s, 0.055, 0.705))
+      let drop = (rest - raised) * hanging,
+        sweep = 0.88 * p['tail.arc'] * S(s, -0.07, 1.08)
+      if (seated) {
+        // With the haunches down, let the hanging tail clear the nearer
+        // hock, sweep out beside it, then turn back a little at the tip.
+        const low = -40 - 16 * S(s, 0.05, 0.41) + 51 * S(s, 0.47, 0.92)
+        const side = 0.45 + 0.7 * S(s, 0.05, 0.66) - 0.55 * S(s, 0.65, 1)
+        drop += seated * (low - rest)
+        sweep += seated * (side * p['tail.arc'] - sweep)
+      }
       const elevation =
         root +
         raised +
-        (rest - raised) * hanging +
+        drop +
         p['tail1.up'] * fraction +
         p['tail2.up'] * A +
         p['tail3.up'] * B +
         p['tail.tuck'] * S(s, 0.12, 0.97)
       const azimuth =
-        0.88 * p['tail.arc'] * S(s, -0.07, 1.08) +
+        sweep +
         p['tail1.side'] * fraction +
         p['tail2.side'] * A +
         p['tail3.side'] * B +
@@ -288,16 +305,44 @@ export class TailUnit {
       turn = l.turn
     }
   }
-  transfer(c) {
+  // A bend crowds the inside of the socket. Redistribute the first two
+  // bands along their tangents, leaving the rim, radii and bones intact.
+  // Interpolate offsets about the centres so the curve itself isn't flattened.
+  easeSocket(c, weight) {
+    const [first, second, third] = this.links
+    const l0 = first.length * first.stretch,
+      l1 = second.length * second.stretch,
+      l2 = third.length * third.stretch
+    const t = l0 / (l0 + l1),
+      u = l1 / (l1 + l2)
+    tangent.copy(first.dir).add(second.dir).normalize()
+    let low = Infinity
+    for (let i = 0; i < this.rim.length; i++) {
+      const j = 3 * first.relative[i].id,
+        k = 3 * second.relative[i].id
+      a.fromArray(c, 3 * this.rim[i]).sub(this.base)
+      b.fromArray(c, j).sub(first.p)
+      z.fromArray(c, k).sub(second.p)
+      d.fromArray(c, 3 * third.relative[i].id).sub(third.p)
+      // The wider root needs a smaller correction than the second band.
+      const x = 0.75 * weight * tangent.dot(a.lerp(z, t).sub(b)),
+        y = 1.3 * weight * second.axis.dot(b.lerp(d, u).sub(z))
+      a.fromArray(c, j).addScaledVector(tangent, x).toArray(c, j)
+      b.fromArray(c, k).addScaledVector(second.axis, y).toArray(c, k)
+      low = Math.min(low, a.y, b.y)
+    }
+    return low
+  }
+  transfer(c, soften = 0) {
     let low = 10
     for (const l of this.links) {
       for (const { id, local } of l.relative) {
         a.copy(local).multiplyScalar(l.scale).applyQuaternion(l.turn).add(l.p)
         a.toArray(c, 3 * id)
-        low = Math.min(low, a.y)
+        if (!soften || l.i >= 2) low = Math.min(low, a.y)
       }
     }
-    return low
+    return soften ? Math.min(low, this.easeSocket(c, soften)) : low
   }
   gap(c) {
     let needed = 0
@@ -320,18 +365,25 @@ export class TailUnit {
   solve(c, p, m, motion) {
     this.orient(c, m)
     this.aim(p, motion)
+    // Use only the bend saved in bookmarks. Zero bend preserves the exact
+    // authored surface, including when the springs settle to rest.
+    let energy = 0
+    if (motion) for (const value of motion.delta) energy += value * value
+    const soften = energy / (energy + 0.001)
     let lift = 0,
       floor = 0
-    for (let pass = 0; pass < 7; pass++) {
+    for (let pass = 0; pass <= 12; pass++) {
       this.layout(lift, floor)
       this.frame()
-      this.low = this.transfer(c)
+      this.low = this.transfer(c, soften)
       const gap = this.gap(c)
-      if (this.low > 0.0025 && gap < 0.0005) break
-      if (pass < 6) {
-        lift += Math.min(0.36, gap)
-        floor += clamp((0.004 - this.low) * 2.7, 0, 0.7)
-      }
+      // Curvature limits can absorb most of a small correction when the
+      // hand presses a curled tail down. After the usual seven passes,
+      // keep working only if the tail is still touching a hock or the floor.
+      const margin = pass < 6 ? 0.0025 : 0.0001
+      if (pass === 12 || (this.low > margin && gap < 0.0005)) break
+      lift += Math.min(0.36, gap)
+      floor += clamp((0.004 - this.low) * (pass < 4 ? 2.7 : 5), 0, 0.7)
     }
     this.clearance = lift
     this.floor = floor
@@ -384,22 +436,56 @@ export class TailUnit {
   }
 }
 
-// A separate angular follower. The tip can lag a fast turn, or be steered
-// by a hand, but cannot exchange XPBD impulses with the body. On a full
-// grab the hand also owns the body's ordinary world constraint.
+const bend = v(),
+  velocity = v(),
+  handPull = v(),
+  impulse = v(),
+  socketStep = v(),
+  parent = v()
+const maxStep = (4 * Math.PI) / HZ
+
+// The socket drives the links in order. Tail bends and contacts never
+// exchange XPBD impulses with the trunk. On a full grab the hand also
+// owns the body's ordinary world constraint.
 export class TailSwing {
   constructor(s) {
     this.sim = s
     this.unit = s.authored.unit
     for (const id of ['delta', 'speed', 'last']) this[id] = new Float64Array(36)
     this.cage = s.rig.cPose.slice()
+    this.socket = v()
     this.reset()
   }
   reset() {
     this.delta.fill(0)
     this.speed.fill(0)
+    this.socket.set(0, 0, 0)
     this.valid = false
     this.busy = false
+  }
+  // Interpolate arc length on the picked triangle. Pelvis controls contribute
+  // zero, and the extra cap points belong to the last band.
+  gripArc(point) {
+    const { links, detached } = this.unit,
+      first = links[0].relative
+    let arc = 0
+    for (const [id, w] of point.controls) {
+      if (!detached.mask[id]) continue
+      const i = Math.min(links.length - 1, Math.floor((id - first[0].id) / first.length))
+      arc += w * links[i].s
+    }
+    return arc
+  }
+  restoreSocket(position) {
+    if (!this.valid) return
+    if (Array.isArray(position) && position.length === 3 && position.every(Number.isFinite)) {
+      this.socket.fromArray(position)
+    } else {
+      // Older takes stored only the directions. Recover the previous
+      // socket from the restored body and its soft displacements.
+      this.readSocket()
+      mean(this.cage, this.unit.rim, this.socket)
+    }
   }
   // Sampling and posing are separate from integration so a checkpoint
   // can restore tail contact at the same tick without advancing inertia.
@@ -434,54 +520,88 @@ export class TailSwing {
     const s = this.sim,
       r = s.rig,
       unit = this.unit
-    if (!s.detached) {
+    if (!s.detached || !s.mix) {
       if (this.valid) this.reset()
       return
     }
     const { delta, speed, last, cage } = this,
-      { links } = unit
-    const hand = s.tailPicked()
+      { links, base } = unit,
+      p = r.p
     this.readSocket()
     unit.orient(cage, r.matrices[1])
-    unit.aim(r.p, null)
-    if (hand) {
-      if (s.grip.whole) p0.copy(s.body.force).multiplyScalar(0.0042).clampLength(0, 0.27)
-      else p0.fromArray(s.delta).multiplyScalar(1.92).clampLength(0, 1.25)
-    } else p0.set(0, 0, 0)
+    unit.aim(p, null)
+    let contact = 1,
+      local = 0
+    if (s.tailPicked()) {
+      // Keep room for spring overshoot. Pulling back against a unit
+      // direction must not cancel it and flip the tail through the hock.
+      if (s.grip.whole) handPull.copy(s.body.force).multiplyScalar(0.0042).clampLength(0, 0.27)
+      else {
+        contact = this.gripArc(s.grip.a)
+        local = 1 - S(contact, 0.68, 0.9)
+        handPull
+          .fromArray(s.delta)
+          .multiplyScalar(1.92)
+          .clampLength(0, 0.62 - 0.12 * local)
+      }
+    } else handPull.set(0, 0, 0)
+
+    // A cut larger than a quarter tail in one tick isn't a physical impulse.
+    socketStep
+      .copy(this.socket)
+      .sub(base)
+      .multiplyScalar(1 / unit.length)
+    if (!this.valid || socketStep.lengthSq() > 0.25 ** 2) socketStep.set(0, 0, 0)
+    this.socket.copy(base)
+    parent.set(0, 0, 0)
+    const root = p['tail1.lag'],
+      mid = p['tail2.lag'],
+      tip = p['tail3.lag']
     let peak = 0
     for (const l of links) {
       const j = l.i * 3,
-        f = S(l.s, 0.035, 0.98)
-      const lag = r.p['tail' + (l.i < 4 ? 1 : l.i < 8 ? 2 : 3) + '.lag'] * 0.01
-      const force = f * 0.88 + 0.12,
-        omega = 40 - 17 * f * lag
+        f = l.flex,
+        lag = (root + (mid - root) * l.middle + (tip - mid) * l.tip) * 0.01
+      const omega = 39 - 24 * f * lag,
+        coupling = j ? 0.42 * lag : 0
       const pull = (omega * omega) / HZ,
-        damp = Math.exp((-omega * (1.59 - 0.22 * f)) / HZ)
-      const target = l.target
-      p1.fromArray(last, j)
-        .sub(target)
-        .multiplyScalar(this.valid ? (0.12 + 0.23 * f) * force * lag : 0)
-      p1.clampLength(0, 0.048)
-      u.fromArray(delta, j).add(p1)
-      w.fromArray(speed, j)
+        damp = Math.exp((-omega * (1.75 - 0.21 * f)) / HZ)
+      bend.fromArray(delta, j)
+      // The first link follows the rim directly. Only transverse motion
+      // bends the rest, even when the animator's angles are held constant.
+      if (j && this.valid) {
+        impulse.fromArray(last, j).sub(l.target).add(socketStep)
+        impulse.addScaledVector(l.target, -impulse.dot(l.target))
+        const limit = Math.sqrt(1 + impulse.lengthSq() / (maxStep * maxStep))
+        bend.addScaledVector(impulse, (l.drag * lag) / limit)
+      }
+      l.target.toArray(last, j)
+      // A local stroke bends the nearby band most. The free section beyond
+      // the finger follows through the spring coupling.
+      let weight = f * 0.88 + 0.12
+      if (local) {
+        const near = 1 - S(Math.abs(l.s - contact), 0, 0.3)
+        weight += local * (0.67 * near * (1 - weight) - 0.76 * weight * S(l.s, contact, contact + 0.38))
+      }
+      // Follow both the authored pose and the preceding link's deflection.
+      // A change of load reaches the root first and decays towards the cap.
+      velocity
+        .fromArray(speed, j)
         .multiplyScalar(damp)
-        .addScaledVector(p0, pull * force)
-        .addScaledVector(u, -pull)
-      u.addScaledVector(w, DT)
-      u.toArray(delta, j)
-      w.toArray(speed, j)
-      target.toArray(last, j)
-      peak = Math.max(peak, u.lengthSq(), w.lengthSq() * 0.002)
+        .addScaledVector(handPull, pull * weight)
+        .addScaledVector(parent, pull * coupling)
+        .addScaledVector(bend, -pull * (1 + coupling))
+      bend.addScaledVector(velocity, DT)
+      bend.toArray(delta, j)
+      velocity.toArray(speed, j)
+      parent.copy(bend)
+      peak = Math.max(peak, bend.lengthSq(), velocity.lengthSq() * 0.002)
     }
     this.valid = true
     this.busy = peak > 1e-7
     if (!this.busy) {
       delta.fill(0)
       speed.fill(0)
-    }
-    if (!s.mix) {
-      this.reset()
-      return
     }
     if (s.mix < 1) for (let i = 0; i < delta.length; i++) delta[i] *= s.mix
     this.writePose()

@@ -79,6 +79,8 @@ export function faceMaterial(geo, rest) {
   const uniforms = {
     eyeFrame: { value: space.matrix },
     eyeStrength: { value: 0 },
+    face_round: { value: 0 },
+    face_fangs: { value: 0 },
     polar: { value: pupil },
     whitePolar: { value: whites },
     animateFace: { value: 0 }
@@ -119,6 +121,8 @@ export function faceMaterial(geo, rest) {
       f('accents.patchSize')
     )
     v.lips.set(f('mouth.open'), f('mouth.wide'), f('mouth.curve'), f('mouth.lift'))
+    uniforms.face_round.value = f('mouth.round')
+    uniforms.face_fangs.value = f('mouth.fangs')
     v.form.set(f('eyes.oval'), f('eyes.blank'), f('eyes.round'), f('eyes.level'))
     v.lipShape.set(f('mouth.point'), f('mouth.stretch'), f('mouth.dimple'), f('mouth.follow'))
     v.axis.set(f('eyes.spacing'), f('eyes.spread'), f('eyes.gap'), f('eyes.span'))
@@ -142,7 +146,7 @@ export const faceShader = `
  uniform sampler2D polar,whitePolar;
  uniform int animateFace;
  uniform mat4 eyeFrame;
- uniform float eyeStrength;
+ uniform float eyeStrength,face_round,face_fangs;
  uniform vec4 face_upper,face_lashes,face_eyeL,face_eyeR,face_look,face_stars,face_lips,face_muzzle,face_form,face_lipShape,face_axis,face_bandage,face_rim;
  float coverage(float d){
    float w=max(.00024,fwidth(d)*.61);
@@ -377,10 +381,28 @@ export const faceShader = `
      float rim=1.-.083*lips.z*scallop*scallop-.105*face_lipShape.z*(.45+.55*cos(8.*p.x/w));
      vec2 box=vec2(p.x-w*sideWall,max(-p.y,p.y-rim)*high);
      float rounding=min(.41*w,mix(.014,.067,smoothstep(0.,.36,open)))*(1.-.68*face_lipShape.x);
-     float mouth=coverage(length(max(box+rounding,vec2(0.)))-rounding);
+     float lip=length(max(box+rounding,vec2(0.)))-rounding;
+     // A yawn opens from the centre. Leave the original small triangle
+     // untouched at rest, even if the animator holds a round mouth shape.
+     float oval=face_round*smoothstep(.025,.32,open);
+     if(oval>0.){
+       float ellipse=length(vec2(p.x/w,2.*p.y/rim-1.))-1.;
+       lip=mix(lip,ellipse*min(w,.5*high),oval);
+     }
+     float mouth=coverage(lip);
      float blueTongue=coverage(length(vec2((p.x-.08*w)/w,(p.y+.06)*2.51))-.87)*face_muzzle.x;
      vec3 inside=cyan*mix(1.,.76+.12*t,open);
      inside=mix(inside,cyan*1.10,blueTongue);
+     // A pair of short canines anchored to the lip. Clip them to the
+     // existing mouth mask, including through a turn or a wide yawn.
+     if(face_fangs>0.){
+       float show=face_fangs*smoothstep(.12,.46,open);
+       float top=rim*(1.-.5*oval*(1.-sqrt(max(0.,1.-p.x*p.x/(w*w)))));
+       float drop=(top-p.y)*high;
+       float depth=min(.33*high,.64*w);
+       float tooth=abs(p.x-.58*w)+.32*(drop-depth*show);
+       inside=mix(inside,white,coverage(tooth)*smoothstep(0.,.18,show));
+     }
      float neutralNose=step(.51,tc.y);
      face=mix(face,mix(mix(face,fur,neutralNose),inside,mouth),mouthMix);
    }

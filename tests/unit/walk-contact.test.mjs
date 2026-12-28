@@ -186,12 +186,10 @@ test('疾跑急转后颈不折穿，保持脸型和脚掌接触', () => {
     for (let i = 0; i < n; i++) k.tick(key)
   }
   assert.equal(k.st.id, '疾跑')
-  let easing = 0
-  for (let i = 0; i < 45; i++) {
-    k.tick(axis(-15.767, -1))
+  function checkSkin(label) {
     k.skin(out)
     k.g.skin(k.s, raw, false)
-    assert.equal(cross(out).length, 0, '减速第 ' + (i + 1) + ' 步')
+    assert.equal(cross(out).length, 0, label)
     let change = 0
     for (let j = 0; j < out.length; j += 3) {
       if (rest[j + 1] <= 0.55) continue
@@ -199,11 +197,25 @@ test('疾跑急转后颈不折穿，保持脸型和脚掌接触', () => {
       if (rest[j + 2] > 0) assert.equal(d, 0, '不应影响脸部')
       change = Math.max(change, d)
     }
-    if (!change) continue
-    easing++
     assert.ok(change < 0.001, '后颈的变化应局限在一小段折痕')
     for (const { ids } of k.g.soles.rows) assert.deepEqual(footprint(out, ids), footprint(raw, ids))
+    return change
+  }
+  for (let i = 0; i < 45; i++) {
+    k.tick(axis(-15.767, -1))
+    assert.equal(checkSkin('减速第 ' + (i + 1) + ' 步'), 0, '脊柱已经分散转头的压力')
+    if (i === 30) {
+      // The new nape weights keep the original turn clear. Recreate a
+      // near-fold on the inside of that turn to exercise the fallback.
+      // Move one cage point just past its neighbour on the lower ring.
+      const { i: j, a, b } = k.g.collar.find(row => row.i === 3 * 152)
+      const cage = k.s.rig.cPose
+      const original = cage.slice(j, j + 3)
+      for (let axis = 0; axis < 3; axis++)
+        cage[j + axis] = cage[a + axis] + 0.1 * (cage[a + axis] - cage[b + axis])
+      assert.ok(checkSkin('折回的颈环') > 0, '只在几乎折回时调整')
+      cage.set(original, j)
+    }
   }
   assert.equal(k.st.id, '慢走')
-  assert.ok(easing > 0 && easing < 45, '只在几乎折回时调整')
 })

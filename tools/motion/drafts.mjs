@@ -1,4 +1,4 @@
-// 探爪和踩奶的可编辑源。每条通道写成「帧:数值」，首尾不写就自动接回站立姿势。
+// 小院动作的可编辑源。每条通道写成「帧:数值」，首尾不写就自动接回站立姿势。
 // 躯干、头和爪子在这里手工安排，耳朵与尾巴的余动由 overlap.mjs 推算后并入。
 // 改完运行 node tools/motion/drafts.mjs --write，重新生成正式动作库里的同名文件。
 import { CLIP_FORMAT, BIND_FORMAT } from '#core/formats.mjs'
@@ -7,10 +7,26 @@ import { defaults, eventKey, sample, validate } from '#animation/motion.mjs'
 import { facial } from '#animation/expressions.mjs'
 import { isMain, json, motion, write } from '#tools/lib/paths.mjs'
 import { overlap } from './overlap.mjs'
+import { pawActions } from './paws.mjs'
+import { playActions } from './play.mjs'
+import { socialActions } from './social.mjs'
+import { reactions } from './reactions.mjs'
+import { swatActions } from './swats.mjs'
+import { scratchActions } from './scratch-ear.mjs'
+import { sideHopActions } from './side-hop.mjs'
+import { loafActions } from './loaf.mjs'
 
 const standing = sample(validate(json(motion('game', '闻闻'))), 0)
 
 export const drafts = {
+  ...pawActions,
+  ...playActions,
+  ...socialActions,
+  ...reactions,
+  ...swatActions,
+  ...scratchActions,
+  ...sideHopActions,
+  ...loafActions,
   // 碰到陌生小东西。重心先移到左边才抬爪，悬着犹豫，两帧点下去又缩回，
   // 歪头想想，再点一次并按住，最后甩甩爪子放下。
   探爪: {
@@ -111,15 +127,17 @@ export const drafts = {
 }
 const pairs = text => text.split(' ').map(p => p.split(':').map(Number))
 // The hand-authored body with still ears and tail tips. overlap() finishes it.
-export function compose(id) {
-  const { name, end, marks, keys } = drafts[id]
+export function compose(id, draft = drafts[id]) {
+  const { name, end, marks, keys, view } = draft
   const clip = {
     format: CLIP_FORMAT,
     bind: BIND_FORMAT,
     name,
     fps: FPS,
     end,
-    camera: { yaw: 39, elevation: 10, zoom: 1, view: 'home' },
+    camera: view
+      ? { yaw: view[0], elevation: view[1], zoom: 1, pan: [0, 0, 0] }
+      : { yaw: 39, elevation: 10, zoom: 1, view: 'home' },
     reference: null,
     interpolation: 'auto',
     curves: {},
@@ -141,16 +159,18 @@ export function compose(id) {
   for (const key in keys) if (!Object.hasOwn(standing, key)) throw Error('没有这个通道 ' + key)
   return validate(clip)
 }
-export function finish(id) {
-  const { clip, peak } = overlap(compose(id))
+export function finish(id, draft = drafts[id]) {
+  const { clip, peak } = overlap(compose(id, draft))
   return { clip: validate(clip), peak }
 }
 // One key per line keeps later edits readable in a diff.
 export const print = clip =>
   JSON.stringify(clip, null, 2).replace(/\[\s+(-?[\d.]+),\s+(-?[\d.]+|"[^"]*")\s+\]/g, '[$1, $2]') + '\n'
 
-if (isMain(import.meta.url))
-  for (const id of Object.keys(drafts)) {
+if (isMain(import.meta.url)) {
+  const ids = process.argv.slice(2).filter(arg => arg !== '--write')
+  for (const id of ids.length ? ids : Object.keys(drafts)) {
+    if (!Object.hasOwn(drafts, id)) throw Error('找不到动作草稿 ' + id)
     const { clip, peak } = finish(id)
     const count = Object.values(clip.curves).reduce((n, rows) => n + rows.length, 0)
     console.log(id, (clip.end / FPS).toFixed(2) + ' 秒', '关键帧', count)
@@ -162,3 +182,4 @@ if (isMain(import.meta.url))
     )
     if (process.argv.includes('--write')) write(motion('game', id), print(clip))
   }
+}

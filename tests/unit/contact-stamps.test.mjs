@@ -10,10 +10,10 @@ import { loadClip } from '#tools/build/content.mjs'
 const lastQuery = 0xffffffff,
   lastProjection = 0x7fffffff
 
-function posed(name) {
+function posed(name, frame) {
   const rig = new Rig(K, inverses),
     clip = loadClip('game', name)
-  rig.pose(sample(clip, clip.end * 0.37))
+  rig.pose(sample(clip, frame ?? clip.end * 0.37))
   const sim = new WorldCat(rig, rest)
   sim.toggle(true)
   sim.mix = 1
@@ -22,7 +22,8 @@ function posed(name) {
 }
 
 // Keep the same physical input and observe every candidate in solve order.
-// The swimming pose has both shared bindings and active self contact.
+// During the right-cheek wipe the pad presses the face. A swimming
+// stride can now clear the torso without projecting a single contact.
 function captureSweep(sim) {
   const { self } = sim,
     input = sim.p.slice(),
@@ -42,7 +43,7 @@ function captureSweep(sim) {
 }
 
 test('自接触查询和投影编号在各自上限前后保持候选顺序及修正量', () => {
-  const sim = posed('游泳'),
+  const sim = posed('洗脸', 28),
     { self } = sim,
     sweep = captureSweep(sim)
   const expected = sweep()
@@ -67,7 +68,7 @@ test('自接触查询和投影编号在各自上限前后保持候选顺序及�
 })
 
 test('旧检查点的高编号和回退编号不继承上次扫掠的去重结果', () => {
-  const sim = posed('游泳'),
+  const sim = posed('洗脸', 28),
     sweep = captureSweep(sim),
     saved = captureDynamics(sim)
   assert.ok(!('ticket' in saved.self) && !('serial' in saved.self))

@@ -1,3 +1,4 @@
+import { actionGroups } from '#game/movement/actions.mjs'
 import { localize, writeText, writeAttr, t as uiText, toggleLanguage } from '#game/i18n/text.mjs'
 import { companions, changeBuddy } from '#game/world/fauna/buddy.mjs'
 import { qualityPanel } from './quality-controls.mjs'
@@ -245,31 +246,10 @@ export function ui(w) {
         '<div class="actions"><button class="plain" id="natural">恢复自然</button><button class="primary" id="blink">眨一下</button></div>'
     }
     if (name === 'actions') {
-      html = choices([
-        '跳跃',
-        '扑地',
-        '左翻滚',
-        '右翻滚',
-        '坐下',
-        '伏地',
-        '入睡',
-        '站立',
-        '轻推',
-        '探爪',
-        '踩奶',
-        '伸腰',
-        '甩头',
-        '梦中翻身',
-        '左转',
-        '右转',
-        '回身',
-        '右回身',
-        '睡醒伸腰'
-      ])
-      html +=
-        '<h3>步态过渡</h3>' +
-        choices(['起步', '停步', '起跑', '刹停']) +
-        '<p>选择睡眠动作会先入睡。移动或点「站好」可以回到站姿。</p>'
+      html = actionGroups
+        .map(([title, ids]) => (title ? '<h3>' + title + '</h3>' : '') + choices(ids))
+        .join('')
+      html += '<p>选择睡眠动作会先入睡。移动或点「站好」可以回到站姿。</p>'
     }
     if (name === 'files') html = desk.markup()
     if (name === 'tape') html = transportUI.show()

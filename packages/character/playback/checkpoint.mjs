@@ -49,6 +49,8 @@ export function captureDynamics(s, f) {
     self: simple(s.self, ['serial', 'ticket', 'n']),
     totals: s.self.totals.slice(),
     tail: saveArr(s.tailMotion, tails),
+    // A ledge can rebase the body after the tail has taken its sample.
+    tailSocket: s.tailMotion.socket.toArray(),
     busy: s.tailMotion.busy,
     valid: s.tailMotion.valid,
     ears: [s.earSoft.left.pinch, s.earSoft.right.pinch, s.earSoft.brace],
@@ -86,6 +88,7 @@ export function restoreDynamics(s, q, f) {
   putArr(s.tailMotion, q.tail)
   s.tailMotion.valid = q.valid
   s.tailMotion.busy = q.busy
+  s.tailMotion.restoreSocket(q.tailSocket)
   s.earSoft.left.pinch = q.ears[0]
   s.earSoft.right.pinch = q.ears[1]
   s.earSoft.brace = q.ears[2]

@@ -1,4 +1,4 @@
-// 姿态计算改为读取烘好的静止权重后，结果必须与逐点原式相同，且与先前算过什么无关。
+// 静止权重绑定后的结果必须与当前骨架基准一致，且与先前算过什么无关。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Matrix4, Vector3 } from '#three/three.module.js'
@@ -14,10 +14,13 @@ import { loadClip } from '#tools/build/content.mjs'
 const bits = x => Buffer.from(x.buffer, x.byteOffset, x.byteLength)
 const same = (a, b, label) => assert.ok(bits(a).equals(bits(b)), label)
 
-// Every channel away from its default, half of them at a time.
+// Keep the probe vector and checksum order of the original channel set.
+// New controls have neutral defaults and their own active-pose tests.
+const extra = new Set(['action.upright', 'FL.wind', 'FR.wind', 'mouth.round', 'mouth.fangs'])
+const baseline = Object.keys(fields).filter(k => !extra.has(k))
 function spread(odd) {
   const p = { ...defaults }
-  Object.keys(fields).forEach((k, i) => {
+  baseline.forEach((k, i) => {
     const f = fields[k]
     if (i % 2 !== odd || f.unit === 'event' || f.unit === 'anchor') return
     const v = f.value + (((i * 37) % 19) / 19 - 0.5) * 0.7 * (f.max - f.min)
@@ -37,23 +40,25 @@ function pose(id) {
   return sample(clip, clip.end * u)
 }
 // Weighted sums of the cage, the volume, all handles and the applied channels,
-// then the number of corrected cells. Taken from the rig before the change.
+// then the number of corrected cells. The articulated shoulders, spine and
+// tail change moving geometry. Neutral, standing and folded rest poses and
+// all applied channel sums retain the original reference values.
 const marks = [
   ['默认', [-4.2696785316, 6.5466828177, 2.1685528134, 38.0987166831, 0]],
   ['game/站立/0.37', [-3.6790450084, 6.579297271, 2.5754259276, 119.8856814437, 283]],
-  ['game/行走/0.2', [-4.3264006487, 6.189893966, 2.5049448656, 185.2215711579, 276]],
-  ['game/疾跑/0.37', [-6.0454759172, 4.3970354523, 2.7847335132, 213.9198730292, 2568]],
-  ['game/跳跃/0.55', [-6.0154602483, 1.3876343466, 2.6978964096, 238.9284296224, 5038]],
-  ['game/左翻滚/0.5', [-0.6102894222, -2.9436170437, -2.0089656668, 132.1754951964, 5073]],
-  ['game/坐姿/0.5', [-4.4223001973, 7.4154554767, 3.1057972051, 160.5253266466, 1875]],
-  ['game/熟睡/0.4', [-3.2989233286, 4.0551262947, 2.9522892641, 113.9486899501, 4665]],
-  ['game/喝水/0.37', [-3.866287139, 4.6226545125, 2.7135444917, 127.4583061522, 3378]],
-  ['game/游泳/0.37', [-5.0973750782, 6.0952722782, 4.0434540265, 147.7268705942, 1006]],
-  ['legacy/引金-64帧/0.5', [-5.6023806582, 6.7972505221, 3.4787387904, 94.5532454897, 881]],
-  ['studio/乙-白底扑跃96帧/0.45', [-17.353434012, 3.7804258158, 3.5987320593, 287.2966299222, 6596]],
-  ['通道偶', [-90.4978688788, 14.0028007411, 9.3803165418, -61.20400629, 5885]],
-  ['通道奇', [-20.4313160294, -13.7870200021, -10.535290133, 27.7653998009, 2415]],
-  ['半独立耳', [-19.7408002968, -13.6096063364, -10.6387598293, 28.5683341283, 2457]],
+  ['game/行走/0.2', [-4.2615891148, 6.0851223243, 2.470658212, 185.2215711579, 309]],
+  ['game/疾跑/0.37', [-6.0163171055, 4.5132157228, 2.8161264875, 213.9198730292, 2689]],
+  ['game/跳跃/0.55', [-6.0598323, 1.0614935894, 2.6473787053, 238.9284296224, 4532]],
+  ['game/左翻滚/0.5', [-0.6078138573, -2.9197206407, -2.0202801788, 132.1754951964, 5080]],
+  ['game/坐姿/0.5', [-4.5490582668, 7.3848492005, 3.0673965483, 160.5253266466, 1875]],
+  ['game/熟睡/0.4', [-3.2988096084, 4.0552808451, 2.9523066379, 113.9486899501, 4691]],
+  ['game/喝水/0.37', [-3.8655096207, 4.6248848092, 2.7141504649, 127.4583061522, 3384]],
+  ['game/游泳/0.37', [-5.1694836966, 6.0260978623, 4.031745241, 147.7268705942, 976]],
+  ['legacy/引金-64帧/0.5', [-5.6282001843, 6.8013097641, 3.4828420718, 94.5532454897, 876]],
+  ['studio/乙-白底扑跃96帧/0.45', [-17.3357469666, 3.7941466745, 3.5971746381, 287.2966299222, 6595]],
+  ['通道偶', [-90.5365274523, 14.016880783, 9.3986576692, -61.20400629, 5835]],
+  ['通道奇', [-20.4524710877, -13.8451879763, -10.5507312319, 27.7653998009, 2491]],
+  ['半独立耳', [-19.76214786, -13.667796381, -10.6541515426, 28.5683341283, 2533]],
   ['蜷坐', [-5.8441161554, 11.5462011259, 3.4200589053, 141.4057255676, 4505]]
 ]
 function print(r) {
@@ -64,18 +69,45 @@ function print(r) {
     sum(r.cPose),
     sum(r.xPose),
     sum(points.flatMap(v => v.toArray())),
-    sum(
-      Object.keys(r.applied)
-        .sort()
-        .map(k => r.applied[k])
-    ),
+    sum([...baseline].sort().map(k => r.applied[k])),
     r.projections
   ]
 }
 
 const rig = new Rig(K, inverses)
+const newPoses = ['game/讨抱/0.71875', 'game/连环拍/0.1625', 'game/连环拍/0.375', 'game/打哈欠/0.56']
 
-test('新旧两版动作、全部通道和半独立耳的姿态与改动前一致', () => {
+test('旧动作缺少新增通道时保持原形，坐起和左右挥爪可单独驱动', () => {
+  const p = pose('game/站立/0.37')
+  const legacy = { ...p }
+  for (const k of extra) {
+    assert.equal(p[k], 0, k)
+    delete legacy[k]
+  }
+  const cage = rig.pose(p).cPose.slice()
+  same(rig.pose(legacy).cPose, cage, '旧姿态')
+  for (const id of ['FL', 'FR']) {
+    const lifted = { ...p, [id + '.stance']: 0 }
+    const before = rig.pose(lifted).cPose.slice()
+    rig.pose({ ...lifted, [id + '.wind']: 97 })
+    const side = id === 'FL' ? 0 : 1
+    const delta = [0, 1].map(j =>
+      Math.max(
+        ...rig.controlInfo.map((q, i) =>
+          q.leg === j && q.y < 0.12 ? Math.abs(rig.cPose[3 * i] - before[3 * i]) : 0
+        )
+      )
+    )
+    assert.ok(delta[side] > 0.5 && delta[1 - side] < 0.02, id + ' ' + delta)
+  }
+  const seated = pose('game/讨抱/0.71875')
+  const raised = rig.pose(seated).cPose.slice()
+  rig.pose({ ...seated, 'action.upright': 0 })
+  assert.ok(raised.some((v, i) => Math.abs(v - rig.cPose[i]) > 0.45))
+  same(rig.pose(p).cPose, cage, '复位')
+})
+
+test('新旧两版动作、全部通道和半独立耳的姿态与联动骨架基准一致', () => {
   for (const [id, expected] of marks) {
     const now = print(rig.pose(pose(id)))
     now.forEach((v, i) =>
@@ -114,7 +146,7 @@ test('后台线程打包、回传后的姿态与本地计算一致，缓冲可�
   const worker = new Rig(K, inverses),
     page = new Rig(K, inverses)
   let buffer = new ArrayBuffer(bytesFor(worker))
-  for (const id of ['game/站立/0.37', 'game/疾跑/0.37', 'game/坐姿/0.5', 'game/左翻滚/0.5']) {
+  for (const id of ['game/站立/0.37', 'game/疾跑/0.37', 'game/坐姿/0.5', 'game/左翻滚/0.5', ...newPoses]) {
     const p = pose(id),
       packet = pack(worker.pose(structuredClone(p)), buffer)
     assert.ok(match(packet, p))
@@ -132,10 +164,13 @@ test('后台线程打包、回传后的姿态与本地计算一致，缓冲可�
 test('手柄的单点变换与整批变换逐位一致，涵盖每一级形变和旧耳朵', () => {
   const { art } = rig,
     used = new Set()
-  for (const id of ['通道偶', '通道奇', '半独立耳', 'game/疾跑/0.37', 'game/坐姿/0.5']) {
+  for (const id of ['通道偶', '通道奇', '半独立耳', 'game/疾跑/0.37', 'game/坐姿/0.5', ...newPoses]) {
     rig.pose(pose(id))
     for (const k of [
       'loaf',
+      'upright',
+      'leftSweep',
+      'rightSweep',
       'perch',
       'sit',
       'nest',
@@ -163,7 +198,7 @@ test('手柄的单点变换与整批变换逐位一致，涵盖每一级形变�
       }
     }
   }
-  assert.equal(used.size, 12, '未触及 ' + [...used])
+  assert.equal(used.size, 15, '未触及 ' + [...used])
 })
 
 // One point after another, all its steps in a row, as the field was authored.

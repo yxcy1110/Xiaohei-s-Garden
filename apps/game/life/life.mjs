@@ -64,8 +64,21 @@ function order(q, id, target = null, chosen = false) {
 // A little extra gesture can outlive the job that chose it. Remember its
 // origin through a change of control, including a take begun mid-gesture.
 // A roll travels under its own momentum and has to finish on its paws.
-const groundGestures = new Set(['伸腰', '坐下', '甩头', '闻闻', '舔爪'])
-const settleSeconds = 0.2
+const groundGestures = new Set([
+  '伸腰',
+  '坐下',
+  '甩头',
+  '闻闻',
+  '舔爪',
+  '甩水',
+  '捉虫',
+  '打喷嚏',
+  '刨坑',
+  '洗脸',
+  '挠耳',
+  '打哈欠',
+  '揣手'
+])
 function afterTask(q, d, id) {
   if (!id || !free(d.id) || d.pending) return
   d.pending = id
@@ -98,9 +111,12 @@ function yieldPastime(q, k, led) {
   if (!groundGestures.has(d.id) || !d.stock('站立')) return false
   // Prefer an earlier return to standing already in the clip. Sitting
   // down is different: it ends seated and still has a rise ahead of it.
-  const clip = d.lib[d.id]
-  if (d.t >= clip.end || (!into[d.id] && clip.end - d.t <= settleSeconds * clip.fps)) return false
+  const id = d.id,
+    clip = d.lib[id],
+    settleSeconds = id === '揣手' ? 0.34 : id === '挠耳' ? 0.3 : 0.2
+  if (d.t >= clip.end || (!into[id] && clip.end - d.t <= settleSeconds * clip.fps)) return false
   d.start('站立', settleSeconds)
+  if (id === '揣手' || id === '挠耳') d.unfold = id
   q.pastime = '站立'
   return true
 }

@@ -3,7 +3,7 @@
 // Moving only X makes the volume exactly linear in the expansion gain.
 // No extra skinning or feedback into the animation / XPBD buffers.
 import { signedVolume } from '#character/mesh/measure.mjs'
-import { smooth } from '#game/world/terrain/land.mjs'
+import { clamp, smooth } from '#game/world/terrain/land.mjs'
 
 export class TorsoPressure {
   constructor(r) {
@@ -25,9 +25,13 @@ export class TorsoPressure {
     this.gain = 0
     if (amount < 0.0001) return
     const { shell, field, span, rest } = this
-    const gap = rest - signedVolume(p, shell)
-    if (gap < rest * 0.003) return
-    const response = smooth(0.003, 0.012, gap / rest) * amount
+    // Tucking the legs compresses the belly, while reaching down to a
+    // lower stone can stretch both forelegs. Let the ribs give in either
+    // direction. Leave more room for expansion before drawing them in.
+    const gap = 1 - signedVolume(p, shell) / rest
+    const excess = gap - clamp(gap, -0.012, 0.003)
+    if (!excess) return
+    const response = smooth(0, 0.009, Math.abs(excess)) * amount
     // Re-evaluate the spatial falloff as a paw lifts, retaining the
     // material mask so a high swing toe never becomes part of the ribs.
     for (let j = 0; j < span.length; j++) field[j] = span[j] * smooth(0.107, 0.234, p[3 * j + 1])
@@ -47,7 +51,9 @@ export class TorsoPressure {
         field[a] * (yb * zc - zb * yc) + field[b] * (yc * za - zc * ya) + field[c] * (ya * zb - za * yb)
     }
     if (derivative < rest * 0.12) return
-    const gain = (this.gain = Math.min(0.046, (3.72 * (gap - 0.003 * rest)) / derivative) * response)
+    // derivative is six times dV/dgain. Correct 62% of the excess and
+    // bound the lateral change so the shoulder cannot pull on the wrist.
+    const gain = (this.gain = clamp((3.72 * rest * excess) / derivative, -0.04, 0.064) * response)
     for (let i = 0; i < field.length; i++) p[3 * i] += gain * field[i]
   }
 }

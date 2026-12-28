@@ -12,6 +12,22 @@
 // Clips that change their prints in time have no plan and stay as drawn.
 import { feet, channel, sampleTrack } from '#animation/motion.mjs'
 import { dist, smooth } from '#game/world/terrain/land.mjs'
+import { mix } from '#core/math.mjs'
+
+// A leg folded against the body needs room on the way back to its print.
+// Only used while taking over a spontaneous, stock gesture. Use the pose
+// at hand-off so an interruption halfway up follows a shorter arc.
+export function unfoldPaws(id, p, from, w) {
+  if (id === '挠耳') {
+    // Keep the raised knee outside the ribs until the hock passes the flank.
+    p['HL.spread'] = mix(from['HL.spread'], p['HL.spread'], smooth(0.2, 0.94, w))
+  } else if (id === '揣手') {
+    // Remain on the haunches until the tucked heels have slid clear. This
+    // is the low point of the return arc, not a drop from the current hips.
+    const seated = smooth(8, 55, from['action.sit'])
+    p['hips.y'] = mix(p['hips.y'], -0.162, seated * 4 * w * (1 - w))
+  }
+}
 
 // Percent of the weight that counts as none, and as all of it.
 const none = 0.01,

@@ -142,9 +142,11 @@ async function scrollPanels() {
     })
     return top()
   }
-  // Tab still enters the dialog at its first button. Scrolling the shared
-  // container works, and a refresh of the same panel keeps the reader's place.
+  // The bilingual header puts the language switch before the close button.
+  // Refreshing the same panel should keep the reader's scroll position.
   assert.ok(await p.locator('#panel:focus').count())
+  await p.keyboard.press('Tab')
+  assert.ok(await p.locator('#panel [data-language-toggle]:focus').count())
   await p.keyboard.press('Tab')
   assert.ok(await p.locator('#close:focus').count())
   const wheel = await wheelDown()
@@ -182,9 +184,15 @@ async function scrollPanels() {
       { once: true }
     )
   })
-  for (let i = 0; i <= 6; i++)
-    await touch(i ? 'touchMove' : 'touchStart', r.x + 10, r.y + r.height * (0.8 - i * 0.1))
-  await touch('touchEnd')
+  // Let Chromium pace the touch sequence. A burst of dispatchTouchEvent
+  // calls can cancel the pointer without scrolling the compositor layer.
+  await cdp.send('Input.synthesizeScrollGesture', {
+    gestureSourceType: 'touch',
+    x: Math.round(r.x + r.width / 2),
+    y: Math.round(r.y + r.height * 0.72),
+    yDistance: -Math.round(r.height * 0.5),
+    speed: 450
+  })
   await p.waitForFunction(() => window.__swiped > 0)
   const swipe = await top()
   await tap('#close')

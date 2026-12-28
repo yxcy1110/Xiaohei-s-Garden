@@ -51,7 +51,7 @@ export const labels = {
   白模: 'Clay',
   网格: 'Wire',
   受力点: 'Nodes',
-  '显示 17 根骨骼、脚掌目标与弯曲方向 B': 'Show 17 bones, paw targets and pole directions (B)',
+  '显示脊柱、四肢、尾巴和脚掌目标 B': 'Show the spine, limbs, tail and paw targets (B)',
   骨架: 'Rig',
   '显示 / 隐藏手柄 H': 'Toggle handles (H)',
   手柄: 'Handles',

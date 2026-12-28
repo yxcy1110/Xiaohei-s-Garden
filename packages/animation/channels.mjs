@@ -10,6 +10,7 @@ export function addActionChannels(group) {
     u('saddle', '腰臀弧度', 0, 120),
     u('contour', '胸臀轮廓', 0, 125),
     u('perch', '坐骨承重', 0),
+    u('upright', '坐稳挺胸', 0),
     u('sit', '收胯坐下', 0),
     u('nest', '后爪藏入臀下', 0),
     u('lean', '头胸前探', 0, 145),

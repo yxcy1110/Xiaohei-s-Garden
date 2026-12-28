@@ -291,16 +291,31 @@ export function refuge(q, d) {
 }
 
 // What to do on arrival. Only clips that this library really contains.
-export function pastime(q, d, place) {
+export function pastime(q, d, place, soaked = false) {
   const p = placeOf(place),
     u = chance(q.seed, q.turn, 91),
     has = id => Object.hasOwn(d.lib, id)
+  if (soaked && q.skills >= 3 && has('甩水')) return '甩水'
+  if (soaked && has('甩头')) return '甩头'
   if (!p || d.id === '游泳') return ''
   const flat = safeLanding(d, point(d.x, d.z, d.basis), 0.5)
+  // Keep the choice deterministic across a seek. Leave the old ranges
+  // intact for earlier visits, slopes and libraries without these clips.
+  const relaxed = q.skills >= 3 && flat
+  if (relaxed && p.flowers) {
+    if (u < 0.12 && q.needs.energy > 0.5 && has('捉虫')) return '捉虫'
+    if (u < 0.22 && has('打喷嚏')) return '打喷嚏'
+  }
   if (p.flowers && has('闻闻') && u < 0.6) return '闻闻'
   if (p.grass && flat && q.needs.play > 0.45 && q.needs.energy > 0.5 && u < 0.22 * p.grass)
     return chance(q.seed, q.turn, 92) < 0.5 ? '左翻滚' : '右翻滚'
   if (u < 0.36) return flat ? '伸腰' : ''
+  if (relaxed && (p.grass || p.cover) && u < 0.56) {
+    const choice = chance(q.seed, q.turn, 93)
+    if (p.grass && q.needs.energy > 0.55 && choice < 0.2 && has('刨坑')) return '刨坑'
+    const id = choice < 0.4 ? '洗脸' : choice < 0.6 ? '挠耳' : choice < 0.8 ? '打哈欠' : '揣手'
+    if (has(id)) return id
+  }
   if (u < (p.view || p.cover || p.shade ? 0.85 : 0.6)) return '坐下'
   return ''
 }

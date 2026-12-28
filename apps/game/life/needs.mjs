@@ -34,8 +34,9 @@ export const socialClips = [
 ]
 // How much the kitten has learnt to do of its own accord. A take keeps the number
 // it was made with. 1 added 探爪 and 踩奶, 2 lets the player move on from a
-// spontaneous gesture like 伸腰 without waiting for the whole clip.
-export const skills = 2
+// spontaneous gesture like 伸腰 without waiting for the whole clip. Version
+// 3 adds grooming and play on arrival, including drying off after a swim.
+export const skills = 3
 export const freshNeeds = () => ({ hunger: 0.28, thirst: 0.39, energy: 0.92, play: 0.71, joy: 0.72 })
 export const validNeeds = q =>
   q && Object.keys(freshNeeds()).every(k => Number.isFinite(q[k]) && q[k] >= 0 && q[k] <= 1)

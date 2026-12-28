@@ -2,10 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { feet } from '#animation/motion.mjs'
 import { HZ } from '#core/time.mjs'
+import { subdivide } from '#character/mesh/binding.mjs'
+import { Kit } from '#game/simulation.mjs'
 import { roomAt } from '#game/movement/collision.mjs'
 import { height, stones } from '#game/world/terrain/terrain.mjs'
+import { K, cross, out, r, rest } from '#tests/support/character.mjs'
 import { stage } from '#tests/support/geometry.mjs'
-import { traverse } from '#tests/support/traverse.mjs'
+import { lib, traverse } from '#tests/support/traverse.mjs'
 
 const [x, z, radius] = stones[0]
 const solid = stage()
@@ -55,4 +58,25 @@ test('斜站在低石旁按跳并向前，前臂折回时后掌仍能蹬地', ()
 test('走到低石前停下再跳，肩和下巴都不会把承重脚顶离地面', () => {
   for (const n of [37, 88])
     check([start(1.7), [n / HZ, 0, 1], [90 / HZ], [38 / HZ, 0, 1, 1, '跳跃']], true, 1)
+})
+
+test('低石前收颈蓄力时转头，后颈的网格不会折回穿过自己', () => {
+  const k = new Kit(r, rest, lib, { solid })
+  k.reset(start(1.7))
+  for (let i = 0; i < 37; i++) k.tick({ x: 0, z: 1 })
+  for (let i = 0; i < 90; i++) k.tick({})
+  k.d.request('跳跃')
+  const poses = []
+  for (let i = 0; i < 14; i++) {
+    const st = k.tick({ x: 0, z: 1, fast: true })
+    if (i >= 8) poses.push(st.p)
+  }
+  assert.ok(poses.some(p => p['action.chin'] < -0.13 && p['action.reach'] < -0.18))
+  for (const p of poses) {
+    for (const turn of [-38, -22, -10, 0, 10, 22, 38]) {
+      r.pose({ ...p, 'head.turn': turn })
+      subdivide(K, r.cPose, out)
+      assert.equal(cross(out).length, 0, '转头 ' + turn)
+    }
+  }
 })

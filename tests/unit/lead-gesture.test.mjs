@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from '#three/three.module.js'
 import { rot } from '#core/math.mjs'
+import { TICKS_PER_FRAME } from '#core/time.mjs'
 import { paws, footprint } from '#character/rig/stance.mjs'
 import { signedVolume } from '#character/mesh/measure.mjs'
 import { Control, LEAD, ROAM } from '#game/controls/control.mjs'
@@ -236,4 +237,43 @@ test('自主伸腰的收脚和起步逐步检查真实爪底、脚印、体积�
     assert.ok(lowest < 0.012, '四掌同时离地 ' + lowest)
   }
   assert.equal(k.st.id, '行走')
+})
+
+test('挠耳和揣手接手后先收腿再起步，中途读档时同样不会挤进腹部', () => {
+  for (const [id, frame] of [
+    ['挠耳', 38],
+    ['揣手', 58]
+  ]) {
+    const { k, d, w, life, tape, step } = garden(options)
+    w.basket = { cancel() {} }
+    w.control = new Control(w, true)
+    // Start at the end of a walk, when the kitten chose its own gesture.
+    d.request(id)
+    step(1, idle)
+    life.q.pastime = id
+    step(frame * TICKS_PER_FRAME - 1, idle)
+    assert.equal(d.id, id)
+    assert.ok(w.control.change(LEAD))
+    step(7, walk)
+    assert.equal(d.id, '站立')
+    assert.equal(d.unfold, id)
+    const bookmark = saveField(tape)
+    const positions = []
+    for (let i = 0; i < 48; i++) {
+      step(1, walk)
+      k.skin(out)
+      assert.equal(cross(out).length, 0, id + ' 收腿第 ' + i + ' 步')
+      assert.ok(!k.s.volume().flipped && Math.abs(signedVolume(out, idx) / V - 1) < 0.02)
+      if (i % 12 === 0) positions.push(out.slice())
+    }
+    assert.equal(k.st.id, '行走')
+    assert.equal(d.unfold, '')
+    restoreField(tape, bookmark)
+    assert.equal(d.unfold, id)
+    for (const [i, pose] of positions.entries()) {
+      step(i ? 12 : 1, walk)
+      k.skin(out)
+      assert.deepEqual(out, pose)
+    }
+  }
 })

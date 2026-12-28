@@ -9,12 +9,17 @@ import { Plant, paws } from './stance.mjs'
 import { clamp, fade, rad } from '#core/math.mjs'
 import { Zone, Links, bake, transform } from './zone.mjs'
 import { span, step, bend, legTable, pawZone, shapePaws } from './limb-arc.mjs'
+import { SpineChain } from './spine-chain.mjs'
+import { uprightZone, sitUpright } from './upright.mjs'
+import { sweepAmount, sweepZone, sweepForeleg } from './fore-sweep.mjs'
 import { trunkZones, settleHips, extendTrunk, supportBack, shapeUnderside } from './trunk.mjs'
 import { chinZones, articulateNeck, roundJaw, holdSkull } from './chin.mjs'
 
 const vec = new V()
 const zones = {
   paws: paws.map((_, leg) => pawZone(leg)),
+  upright: uprightZone,
+  sweep: [sweepZone(1), sweepZone(-1)],
   ...trunkZones,
   ...chinZones,
   ...earZones,
@@ -35,10 +40,33 @@ const field = make =>
   Object.fromEntries(
     Object.entries(zones).map(([id, spec]) => [id, Array.isArray(spec) ? spec.map(make) : make(spec)])
   )
+
+// Use the same Jacobi step for the collar and each compressed fold. Copy
+// back only its rings, since the scratch buffer also holds unrelated points.
+function relax(links, gain, passes, cage, scratch) {
+  if (!gain) return
+  const { ids, count } = links
+  for (let pass = 0; pass < passes; pass++) {
+    links.smooth(cage, scratch, gain)
+    for (let k = 0; k < count; k++) {
+      const i = ids[k]
+      cage[i] = scratch[i]
+      cage[i + 1] = scratch[i + 1]
+      cage[i + 2] = scratch[i + 2]
+    }
+  }
+}
+
+// A curled paw and a high swimming recovery both close the inside elbow.
+function elbowFold(swing, hook, raise) {
+  return Math.max(fade(hook, 14, 36) * fade(swing, 12, 36), fade(raise, 0.07, 0.146) * fade(swing, 10, 33))
+}
+
 export class Articulation {
   constructor(rig) {
     this.r = rig
     this.pinna = new PinnaPair()
+    this.spine = new SpineChain()
     // One handle at a time. Only its position, leg and first joint vary.
     this.handleLocal = new V()
     this.handle = rig.prepare([[0, 0, 0]], [[0, 0, 0, 0]], [[1, 0, 0, 0]])[0]
@@ -109,17 +137,36 @@ export class Articulation {
       }
     this.smooth = []
     this.collar = []
+    const nape = [],
+      elbows = [[], []]
     for (let i = 0; i < adj.length; i++) {
-      const { y, z, tail } = rig.controlInfo[i]
+      const { x, y, z, tail } = rig.controlInfo[i]
       const w = 0.81 * fade(y, 0.01, 0.17) * (1 - fade(y, 0.75, 1.23)) * (1 - fade(tail, 0.08, 0.69))
       const collar =
         0.58 * fade(y, 0.36, 0.63) * (1 - fade(y, 0.84, 1.15)) +
         0.59 * fade(y, 0.922, 1.012) * (1 - fade(y, 1.075, 1.37)) * (1 - fade(z, -0.42, -0.255))
-      if (collar > 0) this.collar.push([3 * i, collar, [...adj[i]]])
-      if (w > 0) this.smooth.push([3 * i, w, [...adj[i]]])
+      // Continue onto the back of the skull. An abrupt end at the collar
+      // transfers the crease one ring higher when the head turns.
+      const rim = 0.51 * fade(y, 0.98, 1.16) * fade(y, 1.53, 1.22)
+      const back = Math.max(collar * fade(y, 0.67, 0.835) * fade(y, 1.25, 1.06), rim) * fade(z, -0.21, -0.4)
+      const elbow =
+        0.68 *
+        fade(y, 0.065, 0.16) *
+        fade(y, 0.507, 0.383) *
+        fade(z, -0.14, 0.097) *
+        fade(Math.abs(x), 0.012, 0.086) *
+        fade(Math.abs(x), 0.402, 0.283)
+      if (!(collar || back || elbow || w)) continue
+      const near = [...adj[i]]
+      if (collar) this.collar.push([3 * i, collar, near])
+      if (back) nape.push([3 * i, back, near])
+      if (elbow) elbows[x > 0 ? 0 : 1].push([3 * i, elbow, near])
+      if (w) this.smooth.push([3 * i, w, near])
     }
     this.skinLinks = new Links(this.smooth)
     this.neckLinks = new Links(this.collar)
+    this.napeLinks = new Links(nape)
+    this.elbowLinks = elbows.map(rows => new Links(rows))
   }
   share(q, full) {
     for (const k of shared) q[k] = full[k]
@@ -231,6 +278,7 @@ export class Articulation {
   }
   settings(p) {
     this.pinna.setup(p)
+    this.spine.update(p)
     const v = k => p['action.' + k],
       f = k => p['stride.' + k],
       w = k => p['travel.' + k]
@@ -241,25 +289,10 @@ export class Articulation {
     this.sacrum = (v('sacrum') || 0) * 0.00615
     this.nest = (v('nest') || 0) * 0.01
     this.perch = (v('perch') || 0) * 0.01
-    for (let i = 0; i < 4; i++) {
-      const a = k => p[paws[i] + '.' + k],
-        fg = i < 2,
-        side = fg ? 1 : -1
-      const alpha = f(fg ? 'front' : 'rear') + a('swing') * side
-      const spread = f(fg ? 'open' : 'out') + a('spread') * (alpha < 0 ? -1 : 1)
-      bend(
-        this.legs[i],
-        alpha,
-        f(fg ? 'liftF' : 'liftH') + a('raise'),
-        f(fg ? 'arms' : 'legs') + a('stride'),
-        spread,
-        side,
-        fg ? f('socket') : 0,
-        a('hook') * side,
-        f('hock'),
-        f('dome')
-      )
-    }
+    this.upright = (v('upright') || 0) * 0.01
+    this.leftSweep = sweepAmount(p['FL.wind'], p['FL.stance'])
+    this.rightSweep = sweepAmount(p['FR.wind'], p['FR.stance'])
+    for (let i = 0; i < 4; i++) bend(this.legs[i], p, i)
     this.hug = f('hug') * 0.0058
     this.offset = f('offset') * 0.004
     this.cuddle = f('cuddle') * 0.00405
@@ -373,6 +406,9 @@ export class Articulation {
     shapeUnderside(this, zones, x)
     if (this.module) holdSkull(this, zones.mask, x)
     this.pinna.shape(zones, this.rigidHead, x)
+    if (this.leftSweep) sweepForeleg(this.leftSweep, 1, zones.sweep[0], x)
+    if (this.rightSweep) sweepForeleg(this.rightSweep, -1, zones.sweep[1], x)
+    if (this.upright) sitUpright(this.upright, zones.upright, x)
     transform(this.root, x, 1 / this.root.elements[15])
     return this.travel(zones.carry, x)
   }
@@ -439,17 +475,21 @@ export class Articulation {
     // This operates on full rotations too, so the inner side of a flexed
     // throat cannot reverse its surface when a finger pushes the other cheek.
     const mix = Math.max(this.perch, fade(Math.abs(this.lean) + 2 * Math.abs(this.headDy), 0.17, 0.94))
-    if (mix > 0) {
-      for (let pass = 0; pass < 4; pass++) {
-        const { ids, count } = this.neckLinks
-        this.neckLinks.smooth(c, a, mix)
-        for (let k = 0; k < count; k++) {
-          const i = ids[k]
-          c[i] = a[i]
-          c[i + 1] = a[i + 1]
-          c[i + 2] = a[i + 2]
-        }
-      }
+    // Tucking the chin while turning, or lifting the gaze over lowered
+    // shoulders, presses the nape into the withers. Extension opens it up.
+    const p = r.p
+    const twist = this.spine.tuck * (0.38 + 0.62 * fade(Math.abs(p['head.turn']), 0, 38))
+    const lift =
+      fade(-this.headDy, 0.01, 0.095) *
+      fade(p['head.nod'], 3, 16) *
+      (1 - 0.7 * fade(this.stretch, 0.085, 0.212))
+    const left = elbowFold(p['FL.swing'], p['FL.hook'], p['FL.raise'])
+    const right = elbowFold(p['FR.swing'], p['FR.hook'], p['FR.raise'])
+    if (mix || twist || lift || left || right) {
+      relax(this.elbowLinks[0], left, 8, c, a)
+      relax(this.elbowLinks[1], right, 8, c, a)
+      relax(this.neckLinks, mix, 4, c, a)
+      relax(this.napeLinks, Math.max(twist, lift), 10, c, a)
       low = 1e6
       for (let i = 1; i < c.length; i += 3) low = Math.min(low, c[i])
     }
@@ -481,6 +521,13 @@ export class Articulation {
       for (let i = 0; i < r.cPose.length / 3; i++)
         if (!independent?.mask[i]) this.low = Math.min(this.low, r.cPose[3 * i + 1])
     }
+    // In a suspended bound the lowest point changes from hind to forepaw.
+    // Ease the reference back toward the rest plane in flight so that switch
+    // cannot yank the trunk down. Keep exact ground contact at either end.
+    if (this.height > 0 && this.stretch > 0.07) {
+      const flight = fade(this.height, 0, 0.17) * fade(this.stretch, 0.07, 0.14)
+      this.height += flight * 0.033 * Math.tanh(23 * this.low)
+    }
     const free = Math.min(0.17, this.height + Math.max(0, p['travel.com'] - 2.02))
     this.ground(r.xPose, free)
     this.ground(r.cPose)
@@ -494,13 +541,14 @@ export class Articulation {
     const ratio = r.kernel ? r.kernel.ratio(free !== 0) : r.volume().ratio
     const s0 = clamp(1 / Math.cbrt(ratio), 0.91, 1.09)
     let factor = Math.cbrt(this.cageVolume / signedVolume(r.cPose, this.cageFaces))
-    if (independent && this.perch) {
+    const seatedWeight = Math.max(this.perch, this.upright)
+    if (independent && seatedWeight) {
       // The folded, inactive tail carrier is replaced by its own swept surface.
       // Use the capped trunk alone to measure seated volume.
       const shell = independent.cage
       this.trunkVolume ??= signedVolume(r.c0, shell)
       const seated = Math.cbrt(this.trunkVolume / signedVolume(r.cPose, shell))
-      factor += this.perch * (seated - factor)
+      factor += seatedWeight * (seated - factor)
     }
     const gain = (this.gain = clamp(factor, s0 - 0.034, s0 + 0.034))
     for (let i = 0; i < r.cPose.length; i++) r.cPose[i] *= gain

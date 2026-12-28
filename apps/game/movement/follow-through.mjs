@@ -223,7 +223,52 @@ const tables = Object.fromEntries(
   ])
 )
 export const scored = Object.keys(tables)
-export const follows = id => id === '站立' || landGait(id) || Object.hasOwn(tables, id)
+export const follows = id =>
+  id === '站立' || id === '伸腰' || id === '坐姿' || landGait(id) || Object.hasOwn(tables, id)
+
+// In all three swats the right paw is about to lift. Load the opposite
+// shoulder first, turn the pelvis against the reach, then let it unwind
+// before the paw lands. Keep the keyed reach and the contact event intact.
+function brace(p, t) {
+  const plant = pulse(t, 0, 0.16, 0.47),
+    reach = pulse(t, 0.13, 0.44, 0.76),
+    release = pulse(t, 0.54, 0.73, 0.97)
+  add(p, 'chest.x', 0.025 * plant + 0.012 * reach)
+  add(p, 'chest.yaw', 2.4 * reach)
+  add(p, 'hips.x', 0.019 * plant - 0.014 * release)
+  add(p, 'hips.yaw', -3.8 * reach + 1.7 * release)
+  add(p, 'hips.roll', -1.8 * (plant + 0.6 * reach))
+  add(p, 'tail1.side', -10 * plant + 12 * reach - 5 * release)
+}
+
+// The held part of the stretch lasts almost a second. Sink onto each
+// shoulder in turn without shifting either planted pad.
+function stretch(p, t) {
+  const lean = pulse(t, 12, 23, 35) - pulse(t, 27, 38, 50),
+    deep = pulse(t, 12, 32, 51)
+  add(p, 'chest.x', 0.046 * lean)
+  add(p, 'chest.roll', -3.2 * lean)
+  add(p, 'hips.x', -0.029 * lean)
+  add(p, 'hips.yaw', 3.7 * lean)
+  add(p, 'chest.z', 0.03 * deep)
+  add(p, 'hips.z', -0.025 * deep)
+  add(p, 'head.cant', 2.6 * lean)
+  add(p, 'tail1.side', 13 * lean)
+  add(p, 'tail2.side', 12 * (pulse(t, 15, 26, 38) - pulse(t, 30, 41, 54)))
+  add(p, 'tail3.up', 19 * pulse(t, 34, 43, 56))
+}
+
+// The seated clip has two glances. The ribs follow the head by three
+// frames, with the haunches at rest and a small last flick at the tip.
+function seated(p, t) {
+  const look = pulse(t, 11, 25, 44) - pulse(t, 44, 56, 77)
+  add(p, 'chest.x', -0.027 * look)
+  add(p, 'chest.yaw', -3.1 * look)
+  add(p, 'chest.roll', -1.9 * look)
+  add(p, 'tail2.side', 9 * look)
+  add(p, 'tail3.side', 19 * (pulse(t, 24, 33, 47) - pulse(t, 52, 62, 76)))
+  add(p, 'tail3.up', 17 * pulse(t, 20, 28, 41) + 12 * pulse(t, 53, 61, 72))
+}
 
 // Speed changes. swing lags the acceleration, bob lags swing: their difference
 // points along the push, crosses zero and comes back as the recoil after it.
@@ -256,17 +301,67 @@ function inertia(d, p, calm) {
   add(p, 'tail3.side', -12 * (m.back - m.tip))
 }
 
+// A walk transfers weight twice per cycle. The shoulder rides over its
+// planted paw a quarter turn after the hip. Behind a leading shoulder the
+// pelvis rotates the other way. Keep the gaze steadier than the withers.
+// Use distance phase, including on a turn in place, never display time.
+function stepOver(d, p, calm) {
+  const { phase, motor } = d,
+    t = tau * phase,
+    creep = d.id === '慢走',
+    weight = smooth(0.09, 0.82, d.speed + Math.abs(motor.rate) * 0.32) * (creep ? 0.68 : 1),
+    front = -Math.cos(t + 0.26) * weight,
+    hind = Math.sin(t + 0.26) * weight,
+    reach = Math.sin(t + 0.07) * weight,
+    rise = Math.cos(2 * t - 0.37) * weight
+  add(p, 'chest.x', 0.018 * front)
+  add(p, 'hips.x', 0.026 * hind)
+  add(p, 'chest.roll', 1.24 * front)
+  add(p, 'hips.roll', 1.48 * hind)
+  add(p, 'chest.yaw', -1.85 * reach)
+  add(p, 'hips.yaw', 1.55 * reach)
+  add(p, 'chest.z', 0.017 * Math.sin(2 * t - 0.52) * weight)
+  add(p, 'hips.z', -0.012 * rise)
+  add(p, 'head.lift', 0.012 * rise)
+  add(p, 'head.cant', -0.92 * front)
+  add(p, 'head.turn', 1.35 * reach)
+  add(p, 'head.nod', 1.58 * weight * Math.sin(2 * t - 0.94) * calm)
+  // Outside of the turn first, then counter the hips as the next paw lands.
+  add(p, 'tail1.side', -9 * hind - 6 * motor.bend)
+  add(p, 'tail2.side', -8 * Math.sin(t - 0.67) * weight)
+}
+
+// The two pairs push almost together at speed. Preserve a lead shoulder
+// through the flight, then pass the impulse back as the forelegs fold.
+function bound(d, p, w) {
+  const t = tau * d.phase,
+    lead = w * Math.sin(t + 0.46),
+    trail = w * Math.sin(t - 0.69),
+    flight = w * Math.cos(t + 0.16)
+  add(p, 'chest.yaw', -3.75 * lead)
+  add(p, 'hips.yaw', 3.1 * trail)
+  add(p, 'chest.roll', 1.72 * trail)
+  add(p, 'hips.roll', -1.52 * lead)
+  add(p, 'head.turn', 2.85 * lead)
+  add(p, 'head.cant', -1.15 * trail)
+  add(p, 'chest.z', 0.034 * flight)
+  add(p, 'hips.z', -0.036 * flight)
+  add(p, 'tail.extend', 9 * w + 4 * flight)
+}
+
 function stride(d, p, calm) {
   const { phase, speed } = d
   if (d.id === '疾跑') {
     // The clip owns the big flaps. Part the two ears and let the tip trail.
     const w = smooth(3, 6.5, speed)
+    bound(d, p, w)
     add(p, 'earL.tilt', -7 * w * beat(phase + 0.58, 0.3, 0.8) * calm)
     add(p, 'earR.tilt', -7 * w * beat(phase + 0.42, 0.3, 0.8) * calm)
     add(p, 'tail2.side', 6 * w * Math.sin(tau * phase - 0.6))
     add(p, 'tail3.side', 12 * w * Math.sin(tau * phase - 1.7))
     return
   }
+  stepOver(d, p, calm)
   const { effort } = d.motor,
     amble = d.id === '慢走' ? 0.4 : 1,
     // Effort follows the speed late, and so the tail follows the body.
@@ -282,9 +377,11 @@ function stride(d, p, calm) {
   add(p, 'earR.fold', 5 * right)
   // A strolling cat carries the tail up with a hook at the end. Creeping keeps
   // it low, a gallop streams it out, so the three gaits differ at a glance.
-  add(p, 'tail1.up', 15 * w)
-  add(p, 'tail2.up', 13 * w)
-  add(p, 'tail3.up', 14 * w)
+  add(p, 'tail.root', 14 * w)
+  add(p, 'tail.extend', 16 * w)
+  add(p, 'tail1.up', 24 * w)
+  add(p, 'tail2.up', 27 * w)
+  add(p, 'tail3.up', 8 * w)
   add(p, 'tail.tuck', (18 + 16 * mood * beat(phase - 0.1, 0.24, 0.8)) * w)
   add(p, 'tail3.side', 13 * w * mood * Math.sin(tau * phase - 1.9))
   // The eyes check the next foothold now and then. The head comes along late.
@@ -325,11 +422,14 @@ function settle(q, p, calm) {
 
 export function followThrough(d, p) {
   if (!follows(d.id)) return
+  if (d.id === '伸腰') return stretch(p, d.t)
+  if (d.id === '坐姿') return seated(p, d.t)
   // An ear already pricked at, or folded by, something keeps that meaning.
   const f = d.interest,
     calm = f ? 1 - clamp(Math.max(0.5 * f.w, f.fear ?? 0, 0.6 * Math.abs(f.ear ?? 0)), 0, 1) : 1
   const tracks = Object.hasOwn(tables, d.id) && tables[d.id]
   if (tracks) {
+    brace(p, d.t / d.lib[d.id].end)
     for (const [key, rows] of tracks) {
       const v = sampleTrack(rows, d.t, key, 'auto')
       add(p, key, key.startsWith('ear') ? v * calm : v)

@@ -1,4 +1,5 @@
 import { query as $ } from '#platform/dom.mjs'
+import { bindSkeleton } from './skeleton.mjs'
 import { drawSkeleton } from './bones.mjs'
 import { Vector3 as V } from '#three/three.module.js'
 import { groups, fields, feet, clamp } from '#animation/motion.mjs'
@@ -9,11 +10,15 @@ export function handleLayer(view, cats) {
   // Screen-space widgets are projected from the same world targets for every camera.
   const overlay = $('#overlay'),
     widgets = new Map()
+  let skeleton
   return function draw({ bones, tool, selected, shown, playing }) {
     const sk = $('#rigdraw')
     sk.hidden = !bones || tool !== 'pose'
     sk.toggleAttribute('hidden', sk.hidden)
-    if (!sk.hidden) drawSkeleton(sk, view.frames, rig, selected, sim.body.offset)
+    if (!sk.hidden) {
+      skeleton ??= bindSkeleton(rig)
+      drawSkeleton(sk, view.frames, sim, selected, skeleton(sim))
+    }
     const visible =
       shown &&
       !faceIds.includes(selected) &&

@@ -41,7 +41,7 @@ import { free, rest, into, turns, sleep, spots, rates, movable } from './actions
 import { hub } from './origin.mjs'
 import { onBeat, entryPhase, cadence, takeOver, follow, carryOver, rideOver, letGo } from './gait-entry.mjs'
 import { rollRoom, collectPaws, ledgePaws, PawAnchors } from './footing.mjs'
-import { pawPlan, transferPaws } from './paw-transfer.mjs'
+import { pawPlan, transferPaws, unfoldPaws } from './paw-transfer.mjs'
 import { blendPose, subtractTravel } from '#animation/blend.mjs'
 
 const approach = (a, b, w) => a + clamp(b - a, -w, w)
@@ -84,6 +84,7 @@ export class Driver {
     this.oldY = this.arcY
     this.oldW = this.arcW
     this.from = this.lastBody
+    this.unfold = ''
     this.swap = null
     this.mixTime = 0
     this.duration = blend
@@ -133,6 +134,7 @@ export class Driver {
     this.arcY = this.arcW = this.oldY = this.oldW = 0
     this.lastBody = null
     this.from = null
+    this.unfold = ''
     this.swap = null
     this.mixTime = 0
     this.mode = 0
@@ -306,6 +308,7 @@ export class Driver {
     this.oldY = this.arcY
     this.oldW = this.arcW
     this.from = blend > 0 ? this.lastBody : null
+    this.unfold = ''
     this.swap = null
     this.mixTime = 0
     this.duration = blend
@@ -761,7 +764,10 @@ export class Driver {
       else {
         if (this.id === '行走' || this.id === '慢走') collectPaws(target, this)
         p = blendPose(this.from, target, w)
-        if (w < 1) letGo(p, this.from, target, w)
+        if (w < 1) {
+          letGo(p, this.from, target, w)
+          if (this.unfold && this.stock(this.id)) unfoldPaws(this.unfold, p, this.from, w)
+        }
         // The four-beat walks share a phase. A pad still loaded after the
         // blend continues the same support beat. Don't bring a departing
         // pad back, or add the old wrist offset already in the fading pose.
@@ -772,7 +778,10 @@ export class Driver {
           }
         }
       }
-      if (this.mixTime >= this.duration) this.from = this.swap = null
+      if (this.mixTime >= this.duration) {
+        this.from = this.swap = null
+        this.unfold = ''
+      }
     }
     this.lastMove = (this.total - q) / dt
     return this.output(p, dt, k)

@@ -1,5 +1,7 @@
 export const clips = {
   完整参考动作: 'Full reference clips',
+  骨架与步态: 'Skeleton and gaits',
+  猫咪百态: 'Cat antics',
   追逐与扑跃: 'Chase and pounce',
   坐立与慢走: 'Sitting and walking',
   睡觉与翻身: 'Sleep and roll',

@@ -6,7 +6,7 @@ import { makeClip, sample, sampleTrack, keyframes, validate } from '#animation/m
 import { validateRun } from '#game/replay/schema.mjs'
 import { checkMotion } from '#game/movement/library.mjs'
 import { examples } from '#game/replay/examples.mjs'
-import { gameLibrary, studioLibrary } from '#tools/build/content.mjs'
+import { gameLibrary, studioLibrary, studioShelf } from '#tools/build/content.mjs'
 import { shots } from '#studio/reference/chapters.mjs'
 import { entries, shortcuts } from '#studio/catalog.mjs'
 import { asset } from '#tools/lib/paths.mjs'
@@ -90,6 +90,19 @@ test('目录、动作版本和章节与文件一致，游戏动作槽均可重�
   assert.equal(studio.find(v => v.id === '乙-白底扑跃96帧').clip.end, 95)
   assert.ok(Object.keys(game).length >= 40)
   for (const [id, m] of Object.entries(game)) checkMotion(game, id, structuredClone(m))
+})
+test('动作室可以直接编辑小院步态，动作源与小院相同，旧链接仍然指向原示例', () => {
+  const shelf = studioShelf()
+  assert.equal(new Set(shelf.map(row => row.id)).size, shelf.length)
+  const links = new Set(Object.keys(shortcuts))
+  for (const { id, shortcut, clip, cover } of shelf) {
+    if (!shortcut) continue
+    assert.ok(!links.has(shortcut), shortcut)
+    links.add(shortcut)
+    assert.deepEqual(clip, game[id])
+    assert.match(cover, /^data:image\/webp;base64,/)
+  }
+  assert.ok(links.has('garden-walk') && links.has('garden-run'))
 })
 test('拒绝不同母模、帧率、错误的关键帧顺序和动作槽', () => {
   for (const patch of [

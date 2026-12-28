@@ -4,7 +4,7 @@ import { fields, groups } from '#animation/motion.mjs'
 import { translateStudio } from '#studio/english.mjs'
 import { referenceFile, referenceId } from '#studio/reference/files.mjs'
 import { shots } from '#studio/reference/chapters.mjs'
-import { gameLibrary, studioLibrary } from '#tools/build/content.mjs'
+import { gameLibrary, studioShelf } from '#tools/build/content.mjs'
 import { translateStand } from '../../apps/stand/english.mjs'
 
 const expectLabel = text => {
@@ -19,7 +19,7 @@ test('动作室的控制器、内置动作和时间标记均有英文显示名',
     expectLabel(label)
     for (const key of keys) expectLabel(label + ' · ' + fields[key].title)
   }
-  for (const { clip, category } of studioLibrary({ covers: false })) {
+  for (const { clip, category } of studioShelf({ covers: false })) {
     expectLabel(category)
     expectLabel(clip.name)
     expectLabel('动作室 · ' + clip.name)

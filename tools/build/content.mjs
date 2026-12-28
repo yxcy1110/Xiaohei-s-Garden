@@ -2,7 +2,7 @@ import { motionNames } from '#tools/lib/motions.mjs'
 import fs from 'node:fs'
 import { validate } from '#animation/motion.mjs'
 import { validateTakes } from '#character/interaction/takes.mjs'
-import { entries } from '#studio/catalog.mjs'
+import { entries, gardenStudies } from '#studio/catalog.mjs'
 import { picks } from '#studio/reference/picks.mjs'
 import { validateRef } from '#studio/reference/reference.mjs'
 import { buttons } from '#game/movement/actions.mjs'
@@ -38,6 +38,19 @@ export function studioLibrary({ covers = true } = {}) {
     clip: loadClip('studio', id),
     cover: covers ? uri(artPath('studio', id)) : null
   }))
+}
+export function studioShelf({ covers = true } = {}) {
+  const studies = gardenStudies.flatMap(([category, group, ids]) =>
+    ids.map(id => ({
+      id,
+      category,
+      group,
+      shortcut: 'garden-' + motionNames.game[id],
+      clip: loadClip('game', id),
+      cover: covers ? uri(artPath('portraits', id)) : null
+    }))
+  )
+  return [...studies, ...studioLibrary({ covers })]
 }
 export function gameContent() {
   const portraits = { ...thumbnails('portraits'), ...thumbnails('looks') },

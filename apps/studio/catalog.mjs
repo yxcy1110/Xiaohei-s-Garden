@@ -1,3 +1,5 @@
+import { gestures } from '#animation/gestures.mjs'
+
 // Order, poster frame, shelf section and filter id.
 export const entries = [
   ['甲-完整动作', 324, '完整参考动作', 'action'],
@@ -36,6 +38,13 @@ export const entries = [
   ['居中尾-站立-下蹲-起身', 5, '尾巴练习', 'tail'],
   ['尾巴-居中与左右摆动', 25, '尾巴练习', 'tail'],
   ['尾巴-垂尾与换向', 57, '尾巴练习', 'tail']
+]
+
+// Reuse the garden sources and their portraits. These are also editable
+// examples in the studio, without a second copy of the animation files.
+export const gardenStudies = [
+  ['骨架与步态', 'spine', ['行走', '疾跑', '慢走', '跳跃', '伸腰', '游泳']],
+  ['猫咪百态', 'action', gestures]
 ]
 
 // Preserve existing offline deep links when clips move within the library.

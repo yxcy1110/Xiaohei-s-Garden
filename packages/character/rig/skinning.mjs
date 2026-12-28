@@ -40,7 +40,7 @@ const limb = ({ index, a, c }, leg) => ({
 })
 const torso = ({ j, w }) => j.reduce((sum, id, k) => (id === 1 || id === 2 ? sum + w[k] : sum), 0)
 const trunk = {
-  width: 9,
+  width: 10,
   test: q => q.y < 1.02 && (torso(q) > 0 || q.lw > 0),
   row(q, out, k) {
     const { x, y, z, lw } = q,
@@ -57,6 +57,9 @@ const trunk = {
     out[k + 6] = y - 0.52
     out[k + 7] = body
     out[k + 8] = z + 0.32
+    // Above the shoulder pivot, ease twist out before a lowered head
+    // presses the side of the neck into the rising shoulder.
+    out[k + 9] = height(y, 0.52, 0.69)
   }
 }
 // The rows of one matrix, x y z after each other.
@@ -194,16 +197,27 @@ export class Skin {
       squash = p['body.squash'] * 0.01,
       width = (p['body.depth'] * 0.36 - squash * 0.48) * p['body.width'] * 0.01,
       twist = p['spine.twist'] * rad,
+      tuck = twist && height(-p['action.chin'], 0.025, 0.085),
       lean = p['spine.side'],
       arch = p['spine.arch']
-    for (let n = 0, k = 0; n < count; n++, k += 9) {
+    if (!(squash || width || twist || lean || arch)) return
+    for (let n = 0, k = 0; n < count; n++, k += trunk.width) {
       const i = ids[n],
         x = w[k],
         q = w[k + 3],
-        body = w[k + 7],
-        tw = twist * q
-      const dx = x * width * w[k + 1] * w[k + 2] + q * lean - w[k + 4] * tw
-      const dy = q * arch * w[k + 5] + squash * w[k + 6] * body + x * tw
+        body = w[k + 7]
+      let dx = x * width * w[k + 1] * w[k + 2] + q * lean
+      let dy = q * arch * w[k + 5] + squash * w[k + 6] * body
+      if (twist) {
+        // Rotate each section about the spine. A tangent offset alone would
+        // widen both flanks as the shoulders twist away from the pelvis.
+        const y = w[k + 4],
+          tw = twist * q * (1 - tuck * w[k + 9]),
+          sn = Math.sin(tw),
+          cs = Math.cos(tw) - 1
+        dx = dx + x * cs - y * sn
+        dy = dy + x * sn + y * cs
+      }
       const dz = width * 0.48 * w[k + 8] * body
       out[i] += e[0] * dx + e[4] * dy + e[8] * dz
       out[i + 1] += e[1] * dx + e[5] * dy + e[9] * dz

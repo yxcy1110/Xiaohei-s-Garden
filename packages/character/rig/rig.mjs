@@ -490,6 +490,9 @@ export class Rig {
       p['earL.stand'] ||
       p['earR.stand'] ||
       p['action.perch'] ||
+      p['action.upright'] ||
+      p['FL.wind'] ||
+      p['FR.wind'] ||
       p['action.sit'] ||
       feet.some(id => p[id + '.swing'] || p[id + '.hook'] || p[id + '.raise'] || p[id + '.stride']) ||
       p['FL.stance'] ||

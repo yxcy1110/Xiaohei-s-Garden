@@ -6,7 +6,7 @@ import path from 'node:path'
 import { manuals } from './build/manuals.mjs'
 import { compiler } from './build/modules.mjs'
 import { bookmarks, solverSignature } from './build/bookmarks.mjs'
-import { gameContent, studioLibrary, comparisonPhotos, base64, literal } from './build/content.mjs'
+import { gameContent, studioShelf, comparisonPhotos, base64, literal } from './build/content.mjs'
 import { gamePages, launchTokens, ownLauncher, shelfContent } from './build/home.mjs'
 import { plainGround } from './build/navigation.mjs'
 import { routeAtlas } from './build/atlas.mjs'
@@ -85,7 +85,7 @@ function prepare(name, compile, out, cold) {
     return { source: read('apps/game/index.html'), tokens, modules }
   }
   if (name !== 'studio') return { tokens, modules }
-  const library = studioLibrary(),
+  const library = studioShelf(),
     signature = solverSignature(graph)
   const saved = cold ? {} : bookmarks(library, signature)
   Object.assign(tokens, {

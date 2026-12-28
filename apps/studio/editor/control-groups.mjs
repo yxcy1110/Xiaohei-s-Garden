@@ -24,7 +24,9 @@ export function visibleKeys(selected, p) {
     if (f.unit === 'event' || f.unit === 'anchor') return false
     if (
       !ik ||
-      ['pole', 'yaw', 'pitch', 'swing', 'spread', 'hook', 'stride', 'raise', 'stance'].includes(f.name)
+      ['pole', 'yaw', 'pitch', 'swing', 'wind', 'spread', 'hook', 'stride', 'raise', 'stance'].includes(
+        f.name
+      )
     )
       return true
     return ['upper', 'bend', 'side'].includes(f.name) === !!fk

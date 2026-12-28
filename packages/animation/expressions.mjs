@@ -44,6 +44,8 @@ export const faceGroups = {
       pct('lift', '嘴部高度', -100),
       pct('slide', '贴地时上移'),
       pct('tongue', '舌面'),
+      pct('round', '嘴型圆度'),
+      pct('fangs', '露出小虎牙'),
       pct('invert', '倒三角'),
       pct('point', '嘴尖收拢'),
       pct('stretch', '嘴型拉长', -60, 100),

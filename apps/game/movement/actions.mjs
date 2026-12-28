@@ -1,3 +1,4 @@
+import { gestures } from '#animation/gestures.mjs'
 import { landGait as walking } from './steering.mjs'
 
 export const free = id => id === '站立' || walking(id) || id === '游泳'
@@ -21,25 +22,16 @@ export const rates = {
   停步: 1.5,
   刹停: 1.37
 }
-export const buttons = [
-  '跳跃',
-  '扑地',
-  '左翻滚',
-  '右翻滚',
-  '坐下',
-  '伏地',
-  '入睡',
-  '轻推',
-  '甩头',
-  '伸腰',
-  '梦中翻身',
-  '睡醒伸腰',
-  '左转',
-  '右转',
-  '回身',
-  '右回身',
-  '站立'
+export const actionGroups = [
+  ['', ['跳跃', '扑地', '左翻滚', '右翻滚', '坐下', '伏地', '入睡', '站立']],
+  ['猫咪百态', gestures],
+  [
+    '小动作与转向',
+    ['轻推', '探爪', '踩奶', '舔爪', '伸腰', '甩头', '梦中翻身', '睡醒伸腰', '左转', '右转', '回身', '右回身']
+  ],
+  ['步态过渡', ['起步', '停步', '起跑', '刹停']]
 ]
+export const buttons = actionGroups.flatMap(([, ids]) => ids)
 export const movable = new Set([
   '扑地',
   '左翻滚',

@@ -158,6 +158,34 @@ test('小动作的余动在首尾归零且没有折角，耳朵先动、尾尖�
   }
 })
 
+test('抬爪前先移重心，伸腰交替压肩，坐姿看向两侧时尾尖稍后追上', () => {
+  const d = make()
+  const at = (id, t) => layer(Object.assign(d, { id, t }), d.base)
+  for (const id of scored) {
+    const plant = at(id, 0.16 * lib[id].end),
+      reach = at(id, 0.44 * lib[id].end)
+    assert.ok(plant['chest.x'] > reach['chest.x'])
+    assert.ok(reach['chest.yaw'] > 0 && reach['hips.yaw'] < 0)
+    assert.ok(plant['tail1.side'] * reach['tail1.side'] < 0)
+  }
+  const left = at('伸腰', 23),
+    right = at('伸腰', 38)
+  assert.ok(left['chest.x'] * right['chest.x'] < 0)
+  for (const q of [left, right]) assert.ok(q['chest.x'] * q['hips.x'] < 0)
+  assert.ok(at('坐姿', 25)['chest.yaw'] < 0 && at('坐姿', 56)['chest.yaw'] > 0)
+  assert.ok(at('坐姿', 33)['tail3.side'] > 15 && at('坐姿', 62)['tail3.side'] < -15)
+  for (const id of ['伸腰', '坐姿']) {
+    for (const t of [0, lib[id].end]) assert.ok(Object.values(at(id, t)).every(v => Math.abs(v) < 1e-9))
+    const inputs = [[20], [550, {}, id]]
+    const edited = make()
+    edited.lib[id] = { ...lib[id] }
+    const reference = play(make(true, WithoutFollowThrough), inputs)
+    const actual = play(edited, inputs)
+    assert.ok(actual.some(s => s.id === id))
+    for (const [i, s] of actual.entries()) if (s.id === id) assert.deepEqual(s.p, reference[i].p)
+  }
+})
+
 test('步态循环首尾相接，两只耳朵在各自的前脚落地时先后让一下', () => {
   for (const [axis, id] of [
     [ahead, '行走'],
@@ -181,6 +209,41 @@ test('步态循环首尾相接，两只耳朵在各自的前脚落地时先后�
     // Forepaws land at frames 3 and 9 of 12.
     assert.ok(left > 0.25 && left < 0.5, '左耳 ' + left)
     assert.ok(right > 0.75, '右耳 ' + right)
+  }
+})
+
+test('交替承重时肩髋错开四分之一步，头和尾根向反方向平衡', () => {
+  const d = make()
+  play(d, [[150, ahead]])
+  const at = phase => layer(Object.assign(d, { phase }), d.base)
+  const rows = [0, 0.25, 0.5, 0.75].map(at)
+  for (const [i, p] of rows.entries()) {
+    const next = rows[(i + 1) % 4]
+    if (i % 2) {
+      assert.ok(Math.abs(p['hips.x']) > 0.02)
+      assert.ok(p['hips.x'] * p['tail1.side'] < 0)
+      assert.ok(p['hips.x'] * next['chest.x'] > 0)
+      assert.ok(p['hips.yaw'] * p['chest.yaw'] < 0)
+    } else {
+      assert.ok(Math.abs(p['chest.x']) > 0.014)
+      assert.ok(p['chest.roll'] * p['head.cant'] < 0)
+    }
+    for (const key of ['chest.x', 'hips.x', 'chest.roll', 'hips.roll', 'tail1.side'])
+      assert.ok(Math.abs(p[key] + rows[(i + 2) % 4][key]) < 1e-6, key)
+  }
+})
+
+test('疾跑腾空时肩髋拉开，收腿时靠拢，头部抵消一部分肩部扭转', () => {
+  const d = make()
+  play(d, [[150, run]])
+  const at = phase => layer(Object.assign(d, { phase }), d.base)
+  const spread = p => p['chest.z'] - p['hips.z']
+  assert.ok(spread(at(0)) > 0.055)
+  assert.ok(spread(at(0.5)) < -0.055)
+  for (const p of [at(0.25), at(0.75)]) {
+    assert.ok(Math.abs(p['chest.yaw']) > 2.5)
+    assert.ok(Math.abs(p['chest.yaw'] + p['head.turn']) < 1)
+    assert.ok(p['chest.yaw'] * p['hips.yaw'] < 0)
   }
 })
 

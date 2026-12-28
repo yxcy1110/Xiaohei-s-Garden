@@ -1,69 +1,51 @@
-import { Vector3 as V } from '#three/three.module.js'
-export function drawSkeleton(svg, frames, rig, selected, offset = new V()) {
+import { Vector3 } from '#three/three.module.js'
+
+const point = p => p.x.toFixed(2) + ',' + p.y.toFixed(2)
+const dot = (p, r, cls) => `<circle class="${cls}" cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="${r}"/>`
+const guide = (a, b) => `<path class="path" d="M${point(a)} L${point(b)}"/>`
+
+export function drawSkeleton(svg, frames, sim, selected, { chains, center }) {
+  const rig = sim.authored,
+    offset = sim.body.offset,
+    tmp = new Vector3()
   let content = ''
-  for (const { cam, left, top, W, H } of frames) {
-    const screen = v => {
-      const p = v.clone().add(offset).project(cam)
-      return { x: (0.5 + 0.5 * p.x) * W, y: (0.5 - 0.5 * p.y) * H }
+  for (const { cam, left, top, W, H, unit } of frames) {
+    const screen = (v, target = false) => {
+      tmp.copy(v)
+      if (target) tmp.add(offset)
+      tmp.project(cam)
+      return { x: (0.5 + 0.5 * tmp.x) * W, y: (0.5 - 0.5 * tmp.y) * H }
     }
-    const at = (a, i) => {
-      const v = new V(...a).applyMatrix4(rig.matrices[i])
-      return screen(rig.active18 ? rig.art.map(v, new V(...a)) : v)
-    }
-    const point = p => p.x.toFixed(2) + ',' + p.y.toFixed(2)
-    const link = (a, b) => '<path class="path" d="M' + point(a) + ' L' + point(b) + '"/>'
-    const joint = (a, r = 3) => '<circle class="joint" cx="' + a.x + '" cy="' + a.y + '" r="' + r + '"/>'
-    let chain = '',
-      joints = ''
-    for (let i = 0; i < 17; i++) {
-      const k = rig.K.bones[i],
-        a = at(k.head, i),
-        b = at(k.tail, i)
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
-        len = Math.max(0.01, Math.hypot(dx, dy))
-      const w = Math.min(7, Math.max(2, len * 0.105))
-      const wing = sign =>
-        point({ x: a.x + 0.28 * dx + (sign * w * dy) / len, y: a.y + 0.28 * dy - (sign * w * dx) / len })
-      const active = rig.states.some(l => l.id === selected && (i === l.index || i === l.index + 1))
-      const cls = active ? 'focus' : i >= 9 ? 'limb' : ''
-      chain +=
-        '<path class="bone ' +
-        cls +
-        '" d="M' +
-        point(a) +
-        ' L' +
-        wing(1) +
-        ' ' +
-        point(b) +
-        ' ' +
-        wing(-1) +
-        'Z"/>'
-      if (i > 0) {
-        const parent = rig.K.bones.findIndex(b => b.name === k.parent)
-        chain += link(at(rig.K.bones[parent].tail, parent), a)
+    const small = unit < 145,
+      projected = new Map(),
+      at = v => {
+        if (!projected.has(v)) projected.set(v, screen(v))
+        return projected.get(v)
       }
-      joints += joint(a) + joint(b, 2.4)
+    let links = '',
+      joints = '',
+      targets = ''
+    for (const { id, group, points } of chains) {
+      const active =
+        id === selected ||
+        (id === 'tail' && selected.startsWith('tail')) ||
+        (id === 'spine' && ['hips', 'chest', 'body'].includes(selected)) ||
+        (id === 'neck' && selected === 'head')
+      const path = points.map(v => point(at(v))).join(' L')
+      const cls = active ? 'focus' : group
+      links += `<path class="edge" d="M${path}"/><path class="bone ${cls}" d="M${path}"/>`
+      const radius = (small ? 2.05 : 2.85) * (group === 'tail' ? 0.78 : 1)
+      for (const v of points.slice(id === 'spine' ? 0 : 1))
+        joints += dot(at(v), active ? radius + 0.9 : radius, 'joint ' + cls)
     }
-    for (const l of rig.states) {
-      const a = screen(rig.handles[l.id]),
-        b = screen(rig.active18 ? rig.art.pads[rig.states.indexOf(l)] : l.center)
-      chain += link(a, b)
-      if (l.weight > 0 && !l.fk) joints += '<circle class="floor" cx="' + b.x + '" cy="' + b.y + '" r="5"/>'
+    const root = screen(rig.handles.root, true)
+    targets += guide(root, at(center)) + dot(root, 3, 'joint')
+    for (const [i, leg] of rig.states.entries()) {
+      const pad = screen(rig.active18 ? rig.art.pads[i] : leg.center, true)
+      targets += guide(screen(rig.handles[leg.id], true), pad)
+      if ((leg.weight > 0 && !leg.fk) || rig.p[leg.id + '.stance'] >= 50) targets += dot(pad, 5, 'floor')
     }
-    content +=
-      '<svg x="' +
-      left +
-      '" y="' +
-      top +
-      '" width="' +
-      W +
-      '" height="' +
-      H +
-      '">' +
-      chain +
-      joints +
-      '</svg>'
+    content += `<svg x="${left}" y="${top}" width="${W}" height="${H}" class="${small ? 'mini' : ''}">${targets}${links}${joints}</svg>`
   }
   svg.innerHTML = content
 }

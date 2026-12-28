@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from '#three/three.module.js'
+import { signedVolume } from '#character/mesh/measure.mjs'
 import { pawRegions, paws } from '#character/rig/stance.mjs'
 import { PadContact } from '#game/character/support.mjs'
+import { TorsoPressure } from '#game/character/torso-pressure.mjs'
 import { hub } from '#game/movement/origin.mjs'
 import { Kit } from '#game/simulation.mjs'
 import { bridgeX, bridgeZ, earth, mix } from '#game/world/terrain/terrain.mjs'
@@ -43,6 +45,28 @@ test('贴地终检在同格内、跨格和回到旧位置时都按精确坐标�
         assert.equal(plane.residual, height - y)
         assert.equal(g.o.y, y + (height - y))
       }
+    }
+  }
+})
+
+test('踏石时肋部可适应腿部的压缩和伸长，保持掌垫和头部原位', () => {
+  const torso = new TorsoPressure(r)
+  const error = x => Math.abs(signedVolume(x, torso.shell) / torso.rest - 1)
+  for (const scale of [0.976, 1, 1.026]) {
+    const pose = r.c0.slice()
+    for (let i = 0; i < pose.length; i += 3) pose[i] *= scale
+    const before = pose.slice()
+    torso.apply(pose, 0)
+    assert.deepEqual(pose, before)
+    torso.apply(pose, 1)
+    if (scale === 1) assert.deepEqual(pose, before)
+    else {
+      assert.ok(error(pose) < error(before))
+      assert.equal(Math.sign(torso.gain), Math.sign(1 - scale))
+    }
+    for (let i = 0; i < pose.length; i++) {
+      const y = before[i - (i % 3) + 1]
+      if (i % 3 !== 0 || y <= 0.1 || y >= 1) assert.equal(pose[i], before[i])
     }
   }
 })

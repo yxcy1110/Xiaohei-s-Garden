@@ -6,10 +6,10 @@ import { feet, sample, sampleTrack, validate } from '#animation/motion.mjs'
 import { subdivide } from '#character/mesh/binding.mjs'
 import { motion } from '#tools/lib/paths.mjs'
 import { loadClip } from '#tools/build/content.mjs'
-import { compose, drafts, finish, print } from '#tools/motion/drafts.mjs'
+import { compose, finish, print } from '#tools/motion/drafts.mjs'
 import { overlap, tips } from '#tools/motion/overlap.mjs'
 
-const made = Object.fromEntries(Object.keys(drafts).map(id => [id, finish(id)]))
+const made = Object.fromEntries(['探爪', '踩奶'].map(id => [id, finish(id)]))
 const { 探爪: tap, 踩奶: knead } = Object.fromEntries(Object.entries(made).map(([id, q]) => [id, q.clip]))
 const pads = (m, t) => {
   r.pose(sample(m, t))

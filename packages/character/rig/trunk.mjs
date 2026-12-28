@@ -1,9 +1,22 @@
 import { fade } from '#core/math.mjs'
+import { spineZone } from './spine-chain.mjs'
 
 // Evaluate all support fields in the moving torso space, shared by the
 // display cage and physical nodes. Every field walks its own zone: the points
 // it can move, next to the weights that only depend on their rest position.
 export const trunkZones = {
+  spine: spineZone,
+  // With the spine extended the abdomen draws up between the thighs and
+  // the rib cage. Fade into both leg roots and leave the soles in place.
+  waist: {
+    width: 2,
+    test: q => q.y > 0.06 && q.y < 0.68 && Math.abs(q.z + 0.335) < 0.426,
+    row({ x, y, z }, w, k) {
+      const waist = 1 - fade(Math.abs(z + 0.335), 0.065, 0.426)
+      w[k] = 0.207 * waist * fade(y, 0.06, 0.207) * (1 - fade(y, 0.225, 0.68))
+      w[k + 1] = 0.044 * waist * fade(y, 0.1, 0.35) * (1 - fade(y, 0.46, 0.68)) * x
+    }
+  },
   // A crouching cat flexes its ankles without ironing the sacrum flat.
   // Transfer weight to short shin arcs and keep a broad mound above
   // each hip. Use bind-space distances for both volume and skin points.
@@ -256,6 +269,7 @@ function nest(amount, u, { count, ids, rest: w }, x) {
 }
 
 export function extendTrunk(state, field, x) {
+  state.spine.apply(field.spine, x)
   if (state.stretch) stretch(state, field.stretch, x)
   raise(state, field.raise, x)
   if (state.sacrum) tuck(state.sacrum, field.sacrum, x)
@@ -398,9 +412,17 @@ function saddle({ saddle, headDy }, { count, ids, rest: w }, x) {
 // The underside of the rib cage and croup remains convex. Radius corrections
 // are transported in the body frame and confined to the adjacent limbs.
 export function shapeUnderside(state, field, x) {
+  if (state.stretch > 0.028) drawWaist(fade(state.stretch, 0.028, 0.192), field.waist, x)
   if (state.domeF || state.domeH) contour(state, field.contour, x)
   if (state.pawRound) tread(state, field.tread, x)
   if (state.hug || state.cuddle || state.offset) hug(state, field.hug, x)
+}
+function drawWaist(lift, { count, ids, rest: w }, x) {
+  for (let n = 0, k = 0; n < count; n++, k += 2) {
+    const i = ids[n]
+    x[i + 1] += lift * w[k]
+    x[i] -= lift * w[k + 1]
+  }
 }
 function contour({ domeF, domeH }, { count, ids, rest: w }, x) {
   for (let n = 0, k = 0; n < count; n++, k += 2) {

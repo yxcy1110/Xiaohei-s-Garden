@@ -1,6 +1,7 @@
 // Use the standalone file, with the same labels, hit targets and input events
 // the player sees. The simulation and recordings still use Chinese IDs.
 import assert from 'node:assert/strict'
+import { gestures } from '#animation/gestures.mjs'
 import { page } from '#tools/lib/paths.mjs'
 import { open } from '#tools/qa/browser.mjs'
 
@@ -170,6 +171,22 @@ async function review(mobile) {
     }
     await click('#close')
     await check('Action bar')
+    await click('#more')
+    await check('Cat antics')
+    const tiles = p.locator('#panel [data-action]')
+    const names = await tiles.evaluateAll(async (buttons, ids) => {
+      const cats = buttons.filter(b => ids.includes(b.dataset.action))
+      await Promise.all(cats.map(b => b.querySelector('img').decode()))
+      return cats.map(b => b.dataset.action)
+    }, gestures)
+    assert.deepEqual(names, gestures)
+    const swat = p.locator('#panel [data-action="连环拍"]')
+    assert.equal(await swat.innerText(), 'Rapid swats')
+    await changeLanguage('#panel [data-language-toggle]', 'zh-Hans')
+    assert.equal(await swat.innerText(), '连环拍')
+    await changeLanguage('#panel [data-language-toggle]', 'en')
+    assert.equal(await swat.innerText(), 'Rapid swats')
+    await click('#close')
     await click('#photoButton')
     await changeLanguage('#photo [data-language-toggle]', 'zh-Hans')
     assert.ok(await p.locator('#photo').isVisible())

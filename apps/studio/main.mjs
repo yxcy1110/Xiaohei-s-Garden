@@ -577,10 +577,49 @@ async function start() {
     pressed($('#loop'), (loop = !m.once))
     rebuild(true)
     savePoint(builtin ? '内置动作' : '已载入')
-    notify(builtin ? '已恢复示范，可撤销' : '已载入 ' + m.name)
+    // The header already identifies a preset. Keep the paws visible
+    // during the first seconds of playback, especially on a phone.
+    if (builtin) $('#toast').hidden = true
+    else notify('已载入 ' + m.name)
   }
   $('#save').onclick = exportClip
-  const library = shelf({ load, play, pause, group, switchTool, release })
+  function openExample(example, linked = false) {
+    load(structuredClone(example.clip), true)
+    const lift = example.group === 'lift'
+    switchTool(lift ? 'lift' : 'pose')
+    const swipe = example.id === '连环拍'
+    group(swipe ? 'FL' : lift ? 'body' : example.group)
+    if (swipe) focusChannel('FL.wind')
+    if (linked && shown && !lift) $('#handles').click()
+    // A garden clip plays once in the game. Repeat the closed cycles
+    // here for inspection without changing the saved clip's once flag.
+    if (example.shortcut && example.group === 'action') {
+      pressed($('#loop'), (loop = true))
+      if (linked && swipe) {
+        rate = 0.5
+        $('#rate').value = '.5'
+      }
+    }
+    if (example.group === 'spine') {
+      // See both sides of the stride. Keep headroom for a full leap, and
+      // frame the shorter cycles closer to the ground to read the feet.
+      const leap = example.id === '跳跃'
+      view.restore({
+        yaw: -69,
+        elevation: 10,
+        zoom: leap ? 1 : 1.28,
+        pan: [0, leap ? 0 : -0.64, 0],
+        inspect: true
+      })
+      if (!bones) $('#bones').click()
+      if (linked) {
+        rate = 0.25
+        $('#rate').value = '.25'
+      }
+    }
+    play()
+  }
+  const library = shelf({ load, openExample, pause, group, switchTool, release })
   const baked = $('#bookmarks')
   if (baked && !location.search.includes('cold=1') && baked.textContent.length > 2)
     exact.cache.index = new Bookmarks(library, sim, rest, baked)
@@ -1055,14 +1094,10 @@ async function start() {
   $('#load').remove()
   s.dataset.restError = view.error
   s.dataset.ready = 'true'
-  const chosen = library.find(a => a.id === shortcuts[preset] || encodeURIComponent(a.id) === preset)
-  if (chosen) {
-    load(structuredClone(chosen.clip), true)
-    switchTool(chosen.group === 'lift' ? 'lift' : 'pose')
-    group(chosen.group === 'lift' ? 'body' : chosen.group)
-    if (shown && chosen.group !== 'lift') $('#handles').click()
-    play()
-  }
+  const chosen = library.find(
+    a => a.id === shortcuts[preset] || encodeURIComponent(a.id) === preset || a.shortcut === preset
+  )
+  if (chosen) openExample(chosen, true)
   if (/^compare(?:-[ABCW](?:-\d{1,4})?)?$/.test(preset)) {
     switchTool('pose')
     if (shown) $('#handles').click()

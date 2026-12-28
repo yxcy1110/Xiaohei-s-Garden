@@ -1,5 +1,6 @@
 // Bridge to the keyframe editor. This never evaluates a file, edits
 // the game bundle, or applies a recorded camera/hand to the player.
+import { gestures } from '#animation/gestures.mjs'
 import { effectClock, earlierEnd } from '#game/life/cues.mjs'
 import { sample, validate } from '#animation/motion.mjs'
 import { validateTakes } from '#character/interaction/takes.mjs'
@@ -10,6 +11,7 @@ export const sections = [
   ['跳跃与翻滚', ['跳跃', '扑地', '扑后起身', '左翻滚', '右翻滚']],
   ['坐下与伏地', ['坐下', '坐姿', '起身', '伏地', '趴下', '撑起']],
   ['睡眠', ['入睡', '熟睡', '梦中翻身', '睡醒', '睡醒伸腰']],
+  ['猫咪百态', gestures],
   ['小动作', ['轻推', '甩头', '伸腰', '舔爪']],
   ['反应', ['闻闻', '探爪', '歪头', '受惊', '雀跃']],
   ['日常与游戏', ['喝水', '进食', '踩奶', '扑蝶', '拨球', '叼起', '放球', '引金', '翻金', '聚金', '穿梭']]

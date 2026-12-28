@@ -1,7 +1,7 @@
 import { query as $ } from '#platform/dom.mjs'
 import { FPS } from '#core/time.mjs'
 import { makeClip } from '#animation/motion.mjs'
-export function shelf({ load, play, pause, group, switchTool, release }) {
+export function shelf({ load, openExample, pause, group, switchTool, release }) {
   const dialog = $('#shelf'),
     body = $('#shelfBody')
   const library = JSON.parse($('#library').textContent)
@@ -38,13 +38,6 @@ export function shelf({ load, play, pause, group, switchTool, release }) {
     switchTool('pose')
     group('body')
   }
-  function activate(a, auto = true) {
-    dialog.close()
-    load(structuredClone(a.clip), true)
-    switchTool(a.group === 'lift' ? 'lift' : 'pose')
-    group(a.group === 'lift' ? 'body' : a.group)
-    if (auto) play()
-  }
   for (const category of new Set(library.map(a => a.category))) {
     const head = document.createElement('h3')
     head.textContent = category
@@ -59,6 +52,8 @@ export function shelf({ load, play, pause, group, switchTool, release }) {
       if (a.cover) {
         const img = document.createElement('img')
         img.alt = ''
+        // Garden portraits are square cutouts. Keep the ears and feet in frame.
+        if (a.shortcut) img.className = 'portrait'
         img.src = a.cover
         b.firstChild.append(img)
       }
@@ -67,7 +62,10 @@ export function shelf({ load, play, pause, group, switchTool, release }) {
       b.querySelector('b').textContent = m.name
       b.querySelector('small').textContent =
         ticks + ' 帧　' + (ticks / FPS).toFixed(2) + ' s' + (m.grabEvents?.length ? '　·　有手势' : '')
-      b.onclick = () => activate(a)
+      b.onclick = () => {
+        dialog.close()
+        openExample(a)
+      }
       items.append(b)
     }
   }

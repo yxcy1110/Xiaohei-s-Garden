@@ -91,6 +91,17 @@ After editing a draft in `tools/motion/`, run `node tools/motion/drafts.mjs 连�
 
 Build reports, captures and caches default to `../kitten-local/artifacts/`. Set `KITTEN_ARTIFACTS` to change that location. The editor can load local video directly. Set `KITTEN_REFERENCES` to a compatible external reference directory **before building** only if you want to embed its comparison frames in the editor. The four MP4s in `references/` are optional and are kept separate from the HTML.
 
+### Measuring the same action across builds
+
+Keep the earlier `garden-zh.html` outside `dist/` and build the new version with `pnpm build`. Run each comparison separately on an idle machine. Both builds must include the selected action.
+
+```sh
+node tests/render/frames/character.mjs --baseline ../garden-before.html --act 连环拍
+node tests/render/frames/environment.mjs --baseline ../garden-before.html
+```
+
+The first command measures CPU time per draw, including work by the pose workers. It plays the entire rapid swat sequence on the bridge. Omit `--act 连环拍` for the navigation and jumping route. The second command compares draw calls, triangle counts and images at ten viewpoints. Use `pnpm run test:performance` for live frame timings.
+
 ## License
 
 The project code is available under the [MIT License](LICENSE). The referenced characters, artwork, videos and third-party components remain subject to their respective rights and licenses.

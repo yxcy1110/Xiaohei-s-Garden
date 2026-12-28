@@ -1,15 +1,18 @@
 // node tests/render/frames/character.mjs --baseline /path/to/old-garden.html
+// Add --act 连环拍 to time a complete garden action on the stone bridge.
 // Same inputs, number of draws and physics steps in each build, with the
 // real pose workers. Use threads.mjs separately for uncapped live frame times.
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { TICKS_PER_FRAME } from '#core/time.mjs'
 import { fileHash, isMain, page, report, resolve, writeJson } from '#tools/lib/paths.mjs'
+import { loadClip } from '#tools/build/content.mjs'
 import { launch, monitor } from '#tools/qa/browser.mjs'
 import { costOf, look } from '../mobile/cost.mjs'
 import { locales } from '#game/world/terrain/terrain.mjs'
 
-export function installRoute({ x, z }) {
+export function installRoute({ x, z, act }) {
   const w = window.meadow,
     k = w.kit,
     gl = w.renderer.getContext()
@@ -36,7 +39,7 @@ export function installRoute({ x, z }) {
     failed: k.s.failed
   })
   async function setup() {
-    w.ui.go(0)
+    w.ui.go(act ? 3 : 0)
     w.ui.say('')
     if (!w.env.air.change({ preset: '晴夏', time: '白天', cycle: false, season: '随天气' }, true))
       throw Error('天色设置失败')
@@ -52,12 +55,13 @@ export function installRoute({ x, z }) {
     const pixel = new Uint8Array(4),
       actions = []
     const dt = 3 / 120
+    if (act && !k.d.request(act)) throw Error('无法播放 ' + act)
     for (let i = 0; i < frames; i++) {
       await ready()
       // Replan on the way to the quay, take over by hand and jump.
-      if (i === 14 || i === 27 || i === 39) k.d.point(x + 0.003 * (i - 14), z, true)
-      if (i === 55) k.d.request('跳跃')
-      const move = i < 45 || i > 88 ? {} : { x: 0.3, z: -1, fast: true }
+      if (!act && (i === 14 || i === 27 || i === 39)) k.d.point(x + 0.003 * (i - 14), z, true)
+      if (!act && i === 55) k.d.request('跳跃')
+      const move = act || i < 45 || i > 88 ? {} : { x: 0.3, z: -1, fast: true }
       w.step(2, move)
       w.cat.mark()
       w.step(1, move)
@@ -76,9 +80,10 @@ export function installRoute({ x, z }) {
   window.characterRoute = { sample, setup }
 }
 
-async function run({ baseline, file, out, warmups }) {
+async function run({ baseline, file, out, warmups, act }) {
   assert.ok(Number.isSafeInteger(warmups) && warmups >= 1)
-  const frames = 100,
+  // Four extra draws include the pose queue and the return to standing.
+  const frames = act ? Math.ceil((loadClip('game', act).end * TICKS_PER_FRAME) / 3) + 4 : 100,
     viewport = { width: 1536, height: 900 },
     rows = [],
     browsers = [],
@@ -98,10 +103,7 @@ async function run({ baseline, file, out, warmups }) {
       url.search = 'test=1'
       await p.goto(url.href)
       await p.waitForSelector('#stage[data-ready=true]', { timeout: 60000 })
-      await p.evaluate(
-        installRoute,
-        locales.find(v => v.id === 'bend')
-      )
+      await p.evaluate(installRoute, { ...locales.find(v => v.id === 'bend'), act })
       const tab = await p.context().newCDPSession(p)
       await tab.send('Performance.enable', { timeDomain: 'threadTicks' })
       visits[version] = async (warm = false) => {
@@ -121,6 +123,7 @@ async function run({ baseline, file, out, warmups }) {
             !after.workers.error
         )
         assert.ok(after.workers.workers > 0)
+        if (act) assert.ok(r.actions.includes(act), r.actions.join(' → '))
         assert.equal(cost.steps, frames * 3)
         assert.equal(after.workers.late, before.workers.late)
         assert.ok(!cost.gone.length && !cost.skipped && cost.milliseconds.main != null)
@@ -145,7 +148,7 @@ async function run({ baseline, file, out, warmups }) {
     console.log('ms/frame    main  other-page  GPU-process-CPU  whole-browser')
     for (const version of baseline ? 'abba' + 'baab' : 'bbbb')
       await visits[version === 'a' ? 'baseline' : 'current']()
-    console.log(writeJson(out, { viewport, frames, warmups, rows }))
+    console.log(writeJson(out, { viewport, frames, warmups, act, rows }))
   } finally {
     for (const browser of browsers) await browser.close()
   }
@@ -154,6 +157,7 @@ if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: {
       baseline: { type: 'string' },
+      act: { type: 'string' },
       warmups: { type: 'string', default: '3' },
       file: { type: 'string', default: page('game') },
       out: { type: 'string', default: report('render', 'character-cpu.json') }

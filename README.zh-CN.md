@@ -93,6 +93,17 @@ pnpm build
 
 [下载站立、下蹲、起身示例](assets/motions/studio/stand-squat-rise.json)
 
+### 对比同一动作的性能
+
+把上一版 `garden-zh.html` 另存为仓库外的 `../garden-before.html`，再用 `pnpm build` 构建新版。两版都要包含指定动作。等机器空闲后，依次运行下面两条命令。
+
+```sh
+node tests/render/frames/character.mjs --baseline ../garden-before.html --act 连环拍
+node tests/render/frames/environment.mjs --baseline ../garden-before.html
+```
+
+第一条在桥上完整播放连环拍，预热后交替测量两版每帧消耗的 CPU 时间，包括姿态线程。省略 `--act 连环拍` 可测寻路和跳跃。第二条在 10 个机位对比绘制调用、三角形数量和画面。要测实际播放时的帧间隔，运行 `pnpm run test:performance`。
+
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。涉及的角色、美术作品、参考视频与第三方组件仍归各自权利人所有，适用各自的许可。

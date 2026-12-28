@@ -2,16 +2,16 @@
 // Keep every intermediate in double precision. Adjacent constraints can share
 // a node: the next one must read back the single-precision result, even within
 // one pass. Ground, grips and the volume barrier stay in the common solver.
-import { assemble, define, f64, flow, i32, instantiate } from '#character/mesh/wasm.mjs'
-
-const { add, sub, mul, div, const: number } = f64
+import { assemble, define, f64, f64x2, flow, i32, instantiate } from '#character/mesh/wasm.mjs'
+const { add, sub, mul, div, splat, select } = f64x2
+const number = v => splat(f64.const(v))
 const int = i32.const
 const axes = ['x', 'y', 'z']
 const points = ['a', 'b', 'c', 'd']
 const locals = (type, names) => Object.fromEntries(names.map(k => [k, type]))
 const sum = terms => terms.reduce((a, b) => add(a, b))
-const read = (pointer, offset) => f64.promote(f64.loadSingle(pointer, offset))
-const write = (pointer, value, offset) => f64.storeSingle(pointer, f64.demote(value), offset)
+
+const read = ([a, b], offset) => f64x2.gatherSingle(a, b, offset)
 
 // l counts bytes in the arrays of multipliers, in either direction. The node
 // indices in the topology are byte offsets in the mass array.
@@ -22,8 +22,9 @@ function sweep(at, volume) {
     { cursor: 'i32', end: 'i32', stride: 'i32', relax: 'f64' },
     [],
     {
-      ...locals('i32', [...ids, 'node', 'l']),
-      ...locals('f64', [
+      ...locals('i32', [...ids, ...ids.map(k => k + 1), 'node', 'node1', 'l', 'l1']),
+      tmp: 'v128',
+      ...locals('v128', [
         ...coordinates(ids.map(n => 'p' + n)),
         ...coordinates(volume ? ['u', 'v', 'w', ...ids] : ['u']),
         ...ids.flatMap(n => ['m' + n, 's' + n]),
@@ -35,7 +36,12 @@ function sweep(at, volume) {
       ])
     },
     (get, set) => {
-      const table = volume ? at.tetra : at.edges
+      const pair = n => [get[n], get[n + '1']]
+      const write = ([a, b], value, offset) => [
+        ...set('tmp', f64x2.demote(value)),
+        ...f64x2.storeLane(a, get.tmp, offset, 0),
+        ...f64x2.storeLane(b, get.tmp, offset, 1)
+      ]
       const multiplier = volume ? at.accum : at.lam
       const dot = (a, b) => sum(axes.map(k => mul(get[a + k], get[b + k])))
       const cross = (a, b, i) => {
@@ -44,8 +50,8 @@ function sweep(at, volume) {
         return sub(mul(get[a + j], get[b + k]), mul(get[a + k], get[b + j]))
       }
       const edge = [
-        ...set('measure', f64.sqrt(add(dot('u', 'u'), number(1e-16)))),
-        ...set('alpha', mul(get.relax, read(get.l, at.alpha)))
+        ...set('measure', f64x2.sqrt(add(dot('u', 'u'), number(1e-16)))),
+        ...set('alpha', mul(splat(get.relax), read(pair('l'), at.alpha)))
       ]
       const cell = volume
         ? [
@@ -53,14 +59,14 @@ function sweep(at, volume) {
               ...set('b' + k, cross('v', 'w', i)),
               ...set('c' + k, cross('w', 'u', i)),
               ...set('d' + k, cross('u', 'v', i)),
-              ...set('a' + k, sub(sub(f64.neg(get['b' + k]), get['c' + k]), get['d' + k]))
+              ...set('a' + k, sub(sub(f64x2.neg(get['b' + k]), get['c' + k]), get['d' + k]))
             ]),
             ...set('measure', dot('u', 'b')),
             ...set(
               'alpha',
               mul(
-                flow.select(number(0.002), get.relax, f64.lt(get.measure, mul(get.target, number(0.45)))),
-                read(get.l, at.compliance)
+                select(number(0.002), splat(get.relax), f64x2.lt(get.measure, mul(get.target, number(0.45)))),
+                read(pair('l'), at.compliance)
               )
             )
           ]
@@ -70,20 +76,23 @@ function sweep(at, volume) {
         : sum([get.ma, get.mb, get.alpha])
       return flow.loop(
         ...set('l', i32.half(get.cursor)),
+        ...set('l1', i32.half(get.cursor, 2)),
         ...ids.flatMap((n, i) => [
-          ...set('node', i32.half(volume ? i32.add(get.l, get.l) : get.l, table + 2 * i)),
-          ...set('m' + n, read(get.node, at.mass)),
+          ...set('node', i32.half(get.cursor, 4 + i * 4)),
+          ...set('node1', i32.half(get.cursor, 6 + i * 4)),
+          ...set('m' + n, read(pair('node'), at.mass)),
           ...set(n, i32.mul(get.node, int(3))),
-          ...axes.flatMap((k, j) => set('p' + n + k, read(get[n], at.p + 4 * j)))
+          ...set(n + '1', i32.mul(get.node1, int(3))),
+          ...axes.flatMap((k, j) => set('p' + n + k, read(pair(n), at.p + 4 * j)))
         ]),
         ...ids
           .slice(1)
           .flatMap((n, i) => axes.flatMap(k => set('uvw'[i] + k, sub(get['p' + n + k], get['pa' + k])))),
-        ...set('target', read(get.l, volume ? at.poseVolumes : at.rest)),
+        ...set('target', read(pair('l'), volume ? at.poseVolumes : at.rest)),
         ...(volume ? cell : edge),
-        ...set('lambda', read(get.l, multiplier)),
+        ...set('lambda', read(pair('l'), multiplier)),
         ...set('dl', div(sub(sub(get.target, get.measure), mul(get.alpha, get.lambda)), denominator)),
-        ...write(get.l, add(get.lambda, get.dl), multiplier),
+        ...write(pair('l'), add(get.lambda, get.dl), multiplier),
         ...ids.flatMap(n => {
           const scale = mul(get['m' + n], get.dl)
           const apply = !volume && n === 'a' ? sub : add
@@ -91,7 +100,7 @@ function sweep(at, volume) {
             ...set('s' + n, volume ? scale : div(scale, get.measure)),
             ...axes.flatMap((k, i) =>
               write(
-                get[n],
+                pair(n),
                 apply(get['p' + n + k], mul(get[(volume ? n : 'u') + k], get['s' + n])),
                 at.p + 4 * i
               )
@@ -121,9 +130,38 @@ function byLayer(table, width, nodes) {
     if (!layers[level]) layers[level] = []
     layers[level].push(start / width)
   }
-  return Uint16Array.from(layers.flat())
+  return layers
 }
 
+// Each pair contains two multiplier offsets followed by two offsets per
+// vertex. A lone constraint fills both lanes. They read the same inputs
+// before either lane writes, so both stores have exactly the same value.
+function schedule(out, n, layers, table, width, mask) {
+  const write = (a, b) => {
+    out[n++] = 4 * a
+    out[n++] = 4 * b
+    for (let j = 0; j < width; j++) {
+      out[n++] = 4 * table[width * a + j]
+      out[n++] = 4 * table[width * b + j]
+    }
+  }
+  for (const layer of layers) {
+    let pending = -1
+    for (const i of layer) {
+      if (mask?.[i]) continue
+      if (pending < 0) pending = i
+      else {
+        write(pending, i)
+        pending = -1
+      }
+    }
+    if (pending >= 0) write(pending, pending)
+  }
+  return n
+}
+
+const edgeBytes = 4 * (1 + 2),
+  cellBytes = 4 * (1 + 4)
 export function makeConstraints(s) {
   if (
     typeof WebAssembly === 'undefined' ||
@@ -142,11 +180,14 @@ export function makeConstraints(s) {
     size += s[key].byteLength
   }
   const { edges, tetra } = s.data
-  at.edges = size
-  at.tetra = size + edges.byteLength
-  size = at.tetra + tetra.byteLength
+
   const order = size
-  size += 2 * (s.lam.length + s.accum.length)
+  const edgeLayers = byLayer(edges, 2, s.n),
+    tetLayers = byLayer(tetra, 4, s.n)
+  // Each layer may need one extra lane after tail masking.
+  size +=
+    (edgeBytes / 2) * (s.lam.length + edgeLayers.length) +
+    (cellBytes / 2) * (s.accum.length + tetLayers.length)
   const code = assemble({ edges: sweep(at, false), cells: sweep(at, true) }, Math.ceil(size / 65536))
   const run = instantiate(code)
   if (!run) return null
@@ -156,35 +197,24 @@ export function makeConstraints(s) {
     view.set(s[key])
     s[key] = view
   }
-  for (const [offset, indices] of [
-    [at.edges, edges],
-    [at.tetra, tetra]
-  ]) {
-    const table = new Uint16Array(buffer, offset, indices.length)
-    for (let i = 0; i < indices.length; i++) table[i] = 4 * indices[i]
-  }
-  // Tail detachment changes which elements participate, never their order.
-  // The immutable masks belong to the rig. Rebuild only on switching modes.
-  const indices = new Uint16Array(buffer, order, s.lam.length + s.accum.length),
-    edgeOrder = byLayer(edges, 2, s.n),
-    cellOrder = byLayer(tetra, 4, s.n)
+
+  const indices = new Uint16Array(buffer, order)
   let last, split, end
   return {
     solve(dir, relax, isolated) {
+      // The immutable masks only change on a switch of tail mode.
       if (last !== isolated || end === undefined) {
-        let n = 0
-        for (const i of edgeOrder) if (!isolated?.edge[i]) indices[n++] = 4 * i
+        const n = schedule(indices, 0, edgeLayers, edges, 2, isolated?.edge)
         split = order + 2 * n
-        for (const i of cellOrder) if (!isolated?.tet[i]) indices[n++] = 4 * i
-        end = order + 2 * n
+        end = order + 2 * schedule(indices, n, tetLayers, tetra, 4, isolated?.tet)
         last = isolated
       }
       if (dir === 1) {
-        if (split !== order) run.edges(order, split, 2, relax)
-        if (end !== split) run.cells(split, end, 2, relax)
+        if (split !== order) run.edges(order, split, edgeBytes, relax)
+        if (end !== split) run.cells(split, end, cellBytes, relax)
       } else {
-        if (split !== order) run.edges(split - 2, order - 2, -2, relax)
-        if (end !== split) run.cells(end - 2, split - 2, -2, relax)
+        if (split !== order) run.edges(split - edgeBytes, order - edgeBytes, -edgeBytes, relax)
+        if (end !== split) run.cells(end - cellBytes, split - cellBytes, -cellBytes, relax)
       }
     }
   }

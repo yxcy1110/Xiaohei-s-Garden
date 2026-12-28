@@ -82,11 +82,16 @@ test('分层前后每次正反扫都保留同一节点的写回顺序，跳过�
   const skip = (count, period) => Uint8Array.from({ length: count }, (_, i) => +(i % period === 0))
   const partial = { edge: skip(s.lam.length, 3), tet: skip(s.accum.length, 7) }
   const empty = { edge: skip(s.lam.length, 1), tet: skip(s.accum.length, 1) }
+  // A single surviving item has to fill both lanes without advancing twice.
+  const oneEdge = { edge: empty.edge.slice(), tet: empty.tet }
+  const oneCell = { edge: empty.edge, tet: empty.tet.slice() }
+  oneEdge.edge[2] = 0
+  oneCell.tet[3] = 0
   for (const key of ['p', 'lam', 'accum']) {
     for (let i = 0; i < s[key].length; i++) s[key][i] += Math.sin(0.97 * i) * 0.005
     ref[key].set(s[key])
   }
-  for (const mask of [null, partial, empty, partial, null]) {
+  for (const mask of [null, partial, oneEdge, empty, oneCell, partial, null]) {
     ref.detached = mask
     for (const dir of [-1, 1, 1, -1]) {
       const relax = 1.8 + dir * 0.23

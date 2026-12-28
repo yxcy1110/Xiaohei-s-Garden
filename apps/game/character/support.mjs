@@ -742,7 +742,8 @@ export class PadContact {
         x <= box.x1 &&
         z >= box.z0 &&
         z <= box.z1 &&
-        g.o.y + x * e[1] + y * e[5] + z * e[9] >= tread
+        // On open ground the plane bound alone clears this point.
+        (tread === -Infinity || g.o.y + x * e[1] + y * e[5] + z * e[9] >= tread)
       )
         continue
       const X = cx + x * e[0] + y * e[4] + z * e[8],

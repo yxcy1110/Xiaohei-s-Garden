@@ -21,6 +21,18 @@ function turn(s) {
     (s < k ? (s * s) / (2 * k) : s > L - k ? L - k - ((L - s) * (L - s)) / (2 * k) : s - k * 0.5) / (L - k)
   )
 }
+// Both samples of the integrator have fixed material coordinates. In
+// particular, form the midpoint by adding half a step after rounding s.
+const basis = f => Float64Array.from({ length: N + 1 }, (_, i) => f(i * step))
+const bendAt = basis(turn),
+  halfway = basis(s => turn(s + step * 0.5))
+const arcAt = basis(s => fade(s, 0, 0.46)),
+  arcMid = basis(s => fade(s + step * 0.5, 0, 0.46))
+const hookAt = basis(s => fade(s, 0.21, 0.54)),
+  hookMid = basis(s => fade(s + step * 0.5, 0.21, 0.54))
+const liftAt = basis(s => fade(s, 0.04, 0.52)),
+  supportAt = basis(s => fade(s, 0.05, 0.31)),
+  lengthAt = basis(s => fade(s, 0.04, 0.28))
 export function bend(t, angle, lift, length, splay, sign, socket = 0, hook = 0, hock = 0, dome = 0) {
   t.x = Math.sin(rad * splay)
   t.z = sign * Math.cos(rad * splay)
@@ -35,30 +47,26 @@ export function bend(t, angle, lift, length, splay, sign, socket = 0, hook = 0, 
   t.tight = fade(Math.abs(angle), 29, 85)
   t.socket = 0.065 + 0.061 * forward
   angle *= rad
-  const profile = s => even * turn(s) + (1 - even) * fade(s, 0, 0.46)
-  const arc = s => angle * profile(s) + hook * rad * fade(s, 0.21, 0.54)
   let d = 0,
     h = 0,
     base = 0
   for (let i = 0; i <= N; i++) {
     const s = i * step,
-      theta = arc(s)
-    t.h[i] = s - h + lift * fade(s, 0.04, 0.52)
+      theta = angle * (even * bendAt[i] + (1 - even) * arcAt[i]) + hook * rad * hookAt[i]
+    t.h[i] = s - h + lift * liftAt[i]
     t.d[i] = d
-    const support = fade(s, 0.05, 0.31) * (1 - even) + even
+    const support = supportAt[i] * (1 - even) + even
     t.sn[i] = Math.sin(theta) * support
     t.cs[i] = (Math.cos(theta) - 1) * support
-    const q = arc(s + step * 0.5)
-    const len = step * (1 + length * 0.013 * fade(s, 0.04, 0.28))
+    const q = angle * (even * halfway[i] + (1 - even) * arcMid[i]) + hook * rad * hookMid[i]
+    const len = step * (1 + length * 0.013 * lengthAt[i])
     h += len * Math.cos(q)
     d += len * Math.sin(q)
-    if (hind)
-      base +=
-        len * Math.cos(angle * fade(s + step * 0.5, 0, 0.46) + hook * rad * fade(s + step * 0.5, 0.21, 0.54))
+    if (hind) base += len * Math.cos(angle * arcMid[i] + hook * rad * hookMid[i])
   }
   if (hind) {
     const restore = 0.2 * (h - base + t.shift * Math.sin(angle))
-    for (let i = 0; i <= N; i++) t.h[i] += restore * fade(i * step, 0.04, 0.52)
+    for (let i = 0; i <= N; i++) t.h[i] += restore * liftAt[i]
   }
 }
 // Rest weights of the points that follow one paw. Column order is shared with

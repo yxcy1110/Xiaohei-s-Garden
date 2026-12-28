@@ -66,6 +66,29 @@ const moments = {
     assert.equal(touches, 2)
     assert.ok(r.run.start.life.skills > 0)
   },
+  async 连环拍刚要碰到纸团() {
+    const r = await prove('连环拍刚要碰到纸团', {
+      options: { idle, auto: false, delay: 6, at: { x: 1.9, z: -13.55, yaw: 0 } },
+      setup(g) {
+        g.step(30)
+        const paper = g.offer('纸团', g.near(1.17, 0.43))
+        g.step(18)
+        const ball = g.offer('传球', g.near(1.17, -0.38))
+        g.until('等球停下', () => paper.settled && ball.settled)
+        assert.ok(g.d.request('连环拍'))
+        g.until('左爪出击', (_, k) => k.st.id === '连环拍' && k.st.t > 15.3)
+        assert.ok(paper.settled && ball.settled)
+      },
+      steps: 144,
+      every: 8
+    })
+    for (const kind of ['纸团', '传球']) {
+      const item = frame => frame.gifts.find(g => g[1] === kind)
+      const from = item(r.seen[0])
+      const to = item(last(r))
+      assert.ok(Math.hypot(to[2] - from[2], to[4] - from[4]) > 0.5, kind)
+    }
+  },
   async 玩家点探爪和踩奶() {
     const r = await prove('玩家点探爪和踩奶', {
       options: { idle, auto: false },

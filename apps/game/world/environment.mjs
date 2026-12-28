@@ -1,5 +1,6 @@
 import { freshMotion, stepMotion } from '#game/world/systems/contact-motion.mjs'
 import { Life } from '#game/life/life.mjs'
+import { swatOffers } from '#game/life/offers.mjs'
 import { kneadClip } from '#game/life/knead.mjs'
 import { HZ } from '#core/time.mjs'
 import { seedBuddy, stepBuddy } from '#game/world/fauna/buddy.mjs'
@@ -91,6 +92,7 @@ export class Environment {
     const { g, s } = k,
       { air, turf, waves, memo: q } = this
     air.update()
+    if (st.id === '连环拍') swatOffers(this.life.q, k, st)
     stepBuddy(this.buddy, k, st)
     stepMotion(this.motion, g.o.x, g.o.y + s.body.h + (st.p['travel.height'] || 0), g.o.z, this.disturb)
     if (++q.n % 2) return

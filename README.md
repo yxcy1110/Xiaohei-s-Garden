@@ -65,6 +65,19 @@ Start with **Fetch** in the toy basket. Click a patch of grass a short distance 
 
 Each visit starts in **Free roam**. Enable **Thought bubbles** in Settings to see mood and activity hints. To record a session, choose **Start recording** in Settings. The file stores inputs and replay data. Motion and replay files work in both languages.
 
+## Cat antics
+
+In the garden, choose **Settings → Take control**, then **More → Cat antics**. Try 16 actions, including washing with both paws, scratching an ear, stalking, swatting, hopping sideways and sitting up for a hug. In the studio, open **Library → Cat antics** to loop, edit and save the same clips.
+
+Let a ball, a rattle or a piece of crumpled paper come to rest within paw's reach. Choose **Rapid swats** to watch Xiaohei strike with the left paw, follow with the right and finish with a gentle press. A toy rolls away only when a paw touches it.
+
+- Open `studio.html#garden-swat` to watch alternating swats at **0.5×**. Inspired by Left paw and Right paw in [Cat Cursor](https://cat-cursor-xi.vercel.app/#sheet), the kitten shifts onto the supporting paw, draws the other elbow back and turns the wrist to strike. Pause at frames 13 and 17 for the left paw, then 30 and 34 for the right. Select a front paw to edit its **Swat wind-up** separately.
+- Open `studio.html#garden-ask-hug` and orbit to the side at frame 69. Compare how the hind legs take the weight and the forepaws curl toward the chest with [a real cat sitting up](https://littlebuddythecat.com/tag/begging-paws/).
+
+## Inspect a gait
+
+In `studio.html`, open **Library → Skeleton and gaits** and choose a walk, run, stroll, jump, stretch or swim. Press **B** to toggle the skeleton and **H** to toggle handles. Green circles mark the targets of supporting paws. Open `studio.html#garden-walk` or `studio.html#garden-run` to watch the weight shift and tail movement at **0.25×**. The studio and garden share the same source clips. In the garden the pose also responds to turns and terrain.
+
 ## Source and checks
 
 - `apps/` contains the garden, launcher and animation tools.
@@ -73,6 +86,8 @@ Each visit starts in **Free roam**. Enable **Thought bubbles** in Settings to se
 - `tools/` builds the offline pages. `tests/` covers the code and browser interactions.
 
 Run `pnpm test` for the default checks, `pnpm lint` for linting, or `pnpm run test:browser` for browser tests. Browser checks require an installed Chrome browser with WebGL 2.
+
+After editing a draft in `tools/motion/`, run `node tools/motion/drafts.mjs 连环拍 --write` to regenerate the swat clip. This overwrites the selected JSON file. After changing the rig or skin, run `node tests/physics/library.mjs --substeps 行走 疾跑 游泳 连环拍 讨抱` to check the walk, run, swim, swats and hug for intersections, inverted cells and volume changes at every physics step. Omit the clip names to check the whole library.
 
 Build reports, captures and caches default to `../kitten-local/artifacts/`. Set `KITTEN_ARTIFACTS` to change that location. The editor can load local video directly. Set `KITTEN_REFERENCES` to a compatible external reference directory **before building** only if you want to embed its comparison frames in the editor. The four MP4s in `references/` are optional and are kept separate from the HTML.
 

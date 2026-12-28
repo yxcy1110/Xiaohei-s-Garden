@@ -14,6 +14,7 @@
 // The list is shared. Fruit from the tree is published there by the season,
 // with source 'tree' and a text for an id. Nothing here moves, counts, tidies
 // up or draws it.
+import { Vector3 } from '#three/three.module.js'
 import { DT } from '#core/time.mjs'
 import { clamp, water } from '#game/world/terrain/terrain.mjs'
 import { biteEdge, maxOffers, offerKinds, offerSpecs } from './offer-kinds.mjs'
@@ -233,6 +234,63 @@ function brush(g, spec, cat) {
   const v = Math.min(2.6, 0.7 + cat.speed * 0.42)
   move(g, { x: nx * v, y: 0.9, z: nz * v })
 }
+
+// Only the paw on the screen may hit a toy. On an accelerating swing the
+// controller can be a whole forearm ahead of the last displayed pose.
+const strikes = [
+  { at: 17, leg: 0, speed: 4.25 },
+  { at: 34, leg: 1, speed: 5.2 },
+  { at: 49, leg: 0, speed: 1.6 }
+]
+const centre = new Vector3()
+export function swatOffers(q, k, st) {
+  const { d, g: support } = k
+  if (!q.gifts?.length || d.demo || d.held || !d.stock(st.id)) return
+  const beat = strikes.find(s => st.t >= s.at - 9 && st.t <= s.at + 0.2)
+  if (!beat) return
+  const { leg } = beat
+  const wind = st.t < beat.at - 3.5
+  const speed = wind ? 1.2 : beat.speed
+  const pad = support.centres[leg]
+  const pose = support.r.cPose
+  for (const g of q.gifts) {
+    if (g.wet || !ownOffer(g) || busy(q, g) || gone(g)) continue
+    // A fast swing can catch the same toy on the next tick. A throw or
+    // another push replaces the body and immediately ends this contact.
+    const moving = g.ball?.body ?? g.body
+    if (g.settled ? g.idle <= DT : moving?.swat !== beat.at || moving.age > 0.1) continue
+    const spec = offerSpecs[g.kind]
+    if (!spec.nudge) continue
+    const point = support.toLocal(centre.set(g.x, g.y + g.lift + spec.middle, g.z))
+    if (point.distanceToSquared(pad) > 0.65 ** 2) continue
+    let dist = Infinity
+    for (const i of support.pads[leg]) {
+      const x = pose[i * 3] - point.x,
+        y = pose[i * 3 + 1] - point.y,
+        z = pose[i * 3 + 2] - point.z
+      dist = Math.min(dist, x * x + y * y + z * z)
+    }
+    if (dist > spec.size * spec.size) continue
+    point.sub(pad)
+    point.y = 0
+    if (!wind) point.z = Math.max(0.08, point.z)
+    point.normalize().applyQuaternion(support.q)
+    // Clear the approaching paw during impact. The terrain solver still
+    // handles walls and edges. Only the slower roll survives this step.
+    const correction = (spec.size - Math.sqrt(dist)) / DT
+    const initial = Math.min(14, speed + correction)
+    move(g, { x: point.x * initial, y: 0, z: point.z * initial })
+    const body = g.ball?.body ?? g.body
+    body.swat = beat.at
+    const hit = g.ball ? rollBall(g.ball, spec, d.solid) : stepBody(body, spec, d.solid)
+    if (hit) struck(q, k, g, hit)
+    body.vx *= speed / initial
+    body.vz *= speed / initial
+    if (g.ball) followBall(g)
+    else dress(g, body)
+  }
+}
+
 function move(g, v) {
   const b = newBody({ x: g.x, y: g.y + g.lift, z: g.z }, [v.x, v.y, v.z])
   b.low = g.low

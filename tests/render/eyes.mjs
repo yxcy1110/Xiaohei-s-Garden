@@ -167,7 +167,24 @@ const closing = ([mood, angle]) => {
     })
     still = Math.max(still, Math.min(...change))
   }
-  return { mood, angle, columns: columns.length, leak, still: +still.toFixed(1), rows }
+  // A single tear used to leave a dotted vertical line on the forehead
+  // where the two sides of the face met. Change only the tear, and also
+  // check it is actually visible under the closed lid.
+  let forehead = 0,
+    drops = 0
+  if (mood === '自然') {
+    for (const left of [true, false]) {
+      u.face_rim.value.y = left ? 0.63 : 0
+      u.face_rim.value.z = left ? 0 : 0.83
+      const wet = draw(0),
+        closed = draw(1)
+      for (let i = 0; i < W * H; i++) {
+        if (i > W * H * 0.57 && wet[i] > wide[i] + 6) forehead++
+        if (closed[i] > shut[i] + 40) drops++
+      }
+    }
+  }
+  return { mood, angle, columns: columns.length, leak, still: +still.toFixed(1), forehead, drops, rows }
 }
 const cases = [
   ['近景站立', {}, [0, 3, 4.2]],
@@ -359,6 +376,10 @@ try {
     assert.ok(s.veil > 0.95, label + ' 眼白半透明')
     assert.ok(s.flash < 40, label + ' 闭合途中眼白又变亮')
     assert.equal(s.leak, 0, label + ' 单眼眨时脸中缝漏光')
+    if (s.mood === '自然') {
+      assert.equal(s.forehead, 0, label + ' 单侧泪滴在额头留下亮线')
+      assert.ok(s.drops > 20, label + ' 闭眼时看不到泪滴')
+    }
     if (s.angle < 0) assert.ok(s.still <= 1, label + ' 单眼眨牵动了另一只眼')
   }
   assert.deepEqual([...errors, ...remote], [])

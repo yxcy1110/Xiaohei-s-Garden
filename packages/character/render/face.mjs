@@ -325,13 +325,18 @@ export const faceShader = `
    ink=mix(ink,vec3(1.,.932,.59),face_stars.x*star);
    // A tear wells out of the lower rim and hangs from it, also when the eye is
    // shut. It is painted under the eye, so it can never cover the pupil.
-   float wet=side>0.?face_rim.y:face_rim.z;
-   if(wet>.0001){
+   // With just one watery eye, its dry neighbour across the centre of
+   // the face must still take part in the derivatives of the drop.
+   if(max(face_rim.y,face_rim.z)>.0001){
+     float wet=side>0.?face_rim.y:face_rim.z;
      float bottom=.022*face_muzzle.w-.283*face_axis.y-.514*squeezeY*(1.+face_axis.y);
      float height=lidHeight(blink);
      float rim=.036+height*(bottom-.036)+.984*(lidLine(centre,line,blink)-centre);
      float body=height*max(.42*edge,lidEdge)+.12*seal;
      float pool=coverage(smoothUnion(body,tearDrop(localDrop,rim,height,wet),.05));
+     // Only join the lower rim beside the drop. Painting the entire
+     // socket twice would brighten the far edge of the white as well.
+     pool*=1.-smoothstep(.13,.21,max(abs(localDrop.x-.058),localDrop.y-rim));
      face=mix(face,tearColor(white,localDrop.y-rim,wet),pool*seam*smoothstep(0.,.03,wet));
    }
    // Shorten only the inner end. Both lines keep a rounded cap, even at

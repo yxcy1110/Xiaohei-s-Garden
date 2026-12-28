@@ -1,4 +1,5 @@
 // node tests/render/frames/environment.mjs [--baseline old-garden.html] [--file dist/garden-zh.html]
+// Add --lens to compare depth of field on and off in the same build.
 // WebGL calls are wrapped to count submissions. Run timing tests separately.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,11 +13,15 @@ import { registerEvidence } from '#tools/qa/evidence.mjs'
 import { namePasses, recordCommands } from '../mobile/commands.mjs'
 
 const { values } = parseArgs({
-  options: { baseline: { type: 'string' }, file: { type: 'string', default: page('game') } }
+  options: {
+    baseline: { type: 'string' },
+    file: { type: 'string', default: page('game') },
+    lens: { type: 'boolean' }
+  }
 })
 const viewport = { width: 2008, height: 1443 },
   order = [0, 1, 8, 4, 5, 3, 2, 7, 6, 9],
-  output = (...parts) => report('render', 'environment', ...parts)
+  output = (...parts) => report('render', values.lens ? 'lens' : 'environment', ...parts)
 
 // Each stop continues the preceding one. Advance the simulation by 45 ticks,
 // then capture the third draw of the same pose, after shadows and reflections settle.
@@ -43,6 +48,8 @@ async function visit(p, file, kind) {
   url.search = 'test=1&sync=1'
   await p.goto(url.href)
   await p.waitForSelector('#stage[data-ready=true]')
+  if (values.lens)
+    await p.evaluate(enabled => window.meadow.graphics.setDepthOfField(enabled), kind === 'current')
   await p.evaluate(namePasses)
   const rows = []
   for (const i of order) {
@@ -102,7 +109,8 @@ try {
   const p = await browser.newPage({ viewport, offline: true })
   const { errors, remote } = monitor(p)
   await p.addInitScript(recordCommands)
-  const baseline = values.baseline && (await visit(p, resolve(values.baseline), 'baseline'))
+  const reference = values.lens ? values.file : values.baseline
+  const baseline = reference && (await visit(p, resolve(reference), 'baseline'))
   const current = await visit(p, resolve(values.file), 'current')
   assert.deepEqual([...errors, ...remote], [])
   const rows = current.rows.map((row, j) => {

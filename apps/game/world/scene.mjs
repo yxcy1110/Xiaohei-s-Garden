@@ -331,7 +331,8 @@ export async function world(stage, lib, { parallel = true, onStage = () => {} } 
     }
     markBelow(camera, !cut && !this?.photo)
     nearby.sort(renderer, camera)
-    const paint = () => grade(scene, renderLooks.indexOf(styleName), env.air, quality, cut)
+    const head = this?.depthOfField ? cat.display.headWorld : null
+    const paint = () => grade(scene, renderLooks.indexOf(styleName), env.air, quality, cut, head)
     if (turns) turns.paint(lenses, paint)
     // The exhibition camera already sees the whole garden.
     else if (wide === 1 || !renderer.shadowMap.autoUpdate) paint()

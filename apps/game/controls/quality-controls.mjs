@@ -49,8 +49,10 @@ export function qualityPanel(w, slider, toggle) {
       .map(([k, [label, min, max]]) => slider(k, label, min, max, v[k], 5))
       .join('')
     const adapts = hand ? `<p id="adaptNote" aria-live="polite">${adaptNote()}</p>` : ''
-    const rapid = hand ? toggle('everyRefresh', '跟满高刷屏（绘制次数更多）', graphics.every) : ''
-    return `<div class="climateTitle"><b>画质</b><small id="qualityNote">${description(v)}</small></div><div class="backdrops budgets"${hand ? ' style="grid-template-columns:repeat(5,minmax(0,1fr))"' : ''}>${buttons}</div>${adapts}${controls}${toggle('shade', '日光阴影', v.shade)}${rapid}${handsetRow()}`
+    const extra = hand
+      ? toggle('everyRefresh', '跟满高刷屏（绘制次数更多）', graphics.every)
+      : `<label><span class="formrow"><b id="depthName">景深</b><input type="checkbox" role="switch" id="depthOfField" aria-labelledby="depthName" aria-describedby="depthNote" ${w.depthOfField ? 'checked' : ''}></span><small id="depthNote">小猫保持清晰，远景轻轻虚化。拉到全景时，虚化会自动淡出。</small></label>`
+    return `<div class="climateTitle"><b>画质</b><small id="qualityNote">${description(v)}</small></div><div class="backdrops budgets"${hand ? ' style="grid-template-columns:repeat(5,minmax(0,1fr))"' : ''}>${buttons}</div>${adapts}${controls}${toggle('shade', '日光阴影', v.shade)}${extra}${handsetRow()}`
   }
   // Called with every frame while the settings are open. The resolution may give
   // way in the meantime.
@@ -83,7 +85,7 @@ export function qualityPanel(w, slider, toggle) {
     refresh()
     return true
   }
-  // Neither of these is a budget, so they do not go through change().
+  // These choices are independent of the graphics budget.
   document.addEventListener('click', e => {
     const mode = e.target.closest?.('button[data-handset]')?.dataset.handset
     if (!mode) return
@@ -94,6 +96,11 @@ export function qualityPanel(w, slider, toggle) {
   })
   document.addEventListener('input', e => {
     if (e.target.id === 'everyRefresh') graphics.every = e.target.checked
+    if (!hand && e.target.id === 'depthOfField') {
+      if (!graphics.setDepthOfField(e.target.checked))
+        w.ui.say('只在这次有效。浏览器不让保存，下次打开会恢复原样。')
+      if (!w.running) w.flush()
+    }
   })
   return { markup, change, refresh, watch }
 }

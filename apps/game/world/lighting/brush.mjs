@@ -32,30 +32,11 @@ export const brushes = handset => `
  }
  float paperTone(vec3 c){return sqrt(max(.00005,lum(c)));}
  ${handset ? '' : corner}
- vec3 gouache(vec2 uv,vec3 centre,vec2 derivative,float spread,float edge,float ao,float grain,float fibres,float brushWidth){
-  float a=length(derivative);
-  vec2 n=a>.0002?derivative/a:vec2(.34,.9404);
-  vec2 t=vec2(-n.y,n.x);
-  float v=paperTone(centre);
+ vec3 pigmentLayer(vec3 centre,vec3 block,float v,float spread,float edge,float ao,float grain,float fibres){
   float activeColour=clamp((max(centre.r,max(centre.g,centre.b))-min(centre.r,min(centre.g,centre.b)))/(.016+v*v),0.,1.);
-  // Shorter strokes near a thin contour, wider ones within a lit canopy.
-  float radius=brushWidth*(1.17+.34*grain-.29*smoothstep(.13,.51,a));
-  vec2 across=pixel*n*radius,along=pixel*t*radius*mix(.96,1.66,smoothstep(.04,.4,a));
-  vec3 c=centre*.071;
-  float sum=.071;
-  ${handset ? '' : corners}
-  for(int side=0;side<4;side++){
-   vec2 offset=(side<2?across:along)*(mod(float(side),2.)*2.-1.);
-   ${handset || sides}
-   float dev=max(0.,y2-y*y)+.58*(y-v)*(y-v);
-   float weight=1./(1.+dev*91.);
-   weight*=weight;
-   c+=m*weight;sum+=weight;
-  }
-  vec3 block=c/sum;
   float strength=.494+.291*smoothstep(.025,.33,spread);
   strength*=.19+.81*smoothstep(.079,.37,activeColour);
-  c=mix(centre,block,strength);
+  vec3 c=mix(centre,block,strength);
   float pale=paperTone(c);
   float dark=1.-smoothstep(.168,.647,pale);
   float sun=smoothstep(.42,.89,pale+.046*grain);
@@ -79,5 +60,27 @@ export const brushes = handset => `
   // Avoid adding the value of white paper to deep neutral blacks.
   float ink=smoothstep(.049,.305,activeColour+.65*v);
   return mix(centre*.941,c,.11+.89*ink);
+ }
+ vec3 gouache(vec2 uv,vec3 centre,vec2 derivative,float spread,float edge,float ao,float grain,float fibres,float brushWidth){
+  float a=length(derivative);
+  vec2 n=a>.0002?derivative/a:vec2(.34,.9404);
+  vec2 t=vec2(-n.y,n.x);
+  float v=paperTone(centre);
+  // Shorter strokes near a thin contour, wider ones within a lit canopy.
+  float radius=brushWidth*(1.17+.34*grain-.29*smoothstep(.13,.51,a));
+  vec2 across=pixel*n*radius,along=pixel*t*radius*mix(.96,1.66,smoothstep(.04,.4,a));
+  vec3 c=centre*.071;
+  float sum=.071;
+  ${handset ? '' : corners}
+  for(int side=0;side<4;side++){
+   vec2 offset=(side<2?across:along)*(mod(float(side),2.)*2.-1.);
+   ${handset || sides}
+   float dev=max(0.,y2-y*y)+.58*(y-v)*(y-v);
+   float weight=1./(1.+dev*91.);
+   weight*=weight;
+   c+=m*weight;sum+=weight;
+  }
+  vec3 block=c/sum;
+  return pigmentLayer(centre,block,v,spread,edge,ao,grain,fibres);
  }
 `

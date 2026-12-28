@@ -72,7 +72,8 @@ function shadowReceivers(scene) {
 // A handset has a drawer of its own. What was once picked for a computer, or
 // before there was a budget for phones, is neither used nor overwritten there.
 const storageKey = 'kitten.graphics.05',
-  handsetKey = 'kitten.graphics.handset.06'
+  handsetKey = 'kitten.graphics.handset.06',
+  depthKey = 'kitten.depthOfField.06'
 export function graphics(w, persistent, handset = mobile) {
   const key = handset ? handsetKey : storageKey
   let values = { ...(handset ? handsetProfile : profiles.精细) },
@@ -135,6 +136,28 @@ export function graphics(w, persistent, handset = mobile) {
     set(handsetProfile)
     save()
   }
+  // The lens is independent of the graphics preset. Switching it must not
+  // persist temporary graphics changes or reallocate the shadow map.
+  w.depthOfField = false
+  if (persistent && !handset) {
+    try {
+      w.depthOfField = localStorage.getItem(depthKey) === 'true'
+    } catch {
+      /* keep the full scene in focus */
+    }
+  }
+  function setDepthOfField(on) {
+    if (handset) return false
+    w.depthOfField = !!on
+    if (persistent) {
+      try {
+        localStorage.setItem(depthKey, String(w.depthOfField))
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
   if (persistent || handset) {
     let prefs = null
     try {
@@ -151,6 +174,7 @@ export function graphics(w, persistent, handset = mobile) {
   return {
     apply,
     adapt,
+    setDepthOfField,
     handset,
     get values() {
       return { ...values }

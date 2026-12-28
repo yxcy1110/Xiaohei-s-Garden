@@ -80,6 +80,9 @@ export const menus = {
   '{0} · {1} 阴影': '{0} · {1} shadows',
   '{0} · 阴影已关': '{0} · Shadows off',
   日光阴影: 'Sunlight shadows',
+  景深: 'Depth of field',
+  '小猫保持清晰，远景轻轻虚化。拉到全景时，虚化会自动淡出。':
+    'The kitten stays sharp as the background softens. The blur fades as you zoom out to the full garden.',
   '跟满高刷屏（绘制次数更多）': 'Match high refresh rate (draws more often)',
   '画面持续卡顿时会试着降低清晰度，没有改善就还原。自己改过画质后不再自动调。':
     'If stuttering continues, resolution is lowered, then restored if that doesn’t help. Changing graphics yourself turns off auto-adjust.',

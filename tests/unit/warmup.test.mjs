@@ -221,6 +221,21 @@ function driver(t, after = 1, cores = 8) {
   return { scene, r, peaks }
 }
 
+test('上色过程中每批提交后就能刷新进度，不等到读取链接日志', async t => {
+  const { r, scene, peaks } = driver(t, 2)
+  const warm = warmup(r, {})
+  const seen = []
+  await warm.enqueue(scene, share => {
+    assert.equal(peaks.length, seen.length + 1)
+    seen.push(share)
+  })
+  assert.ok(seen.length >= 3)
+  assert.ok(seen.every((n, i) => n > (seen[i - 1] ?? 0) && n <= 1))
+  assert.equal(seen.at(-1), 1)
+  assert.ok(r.info.programs.every(p => p.reads === 0))
+  await warm.settle()
+})
+
 test('单材质批次取浏览器可见逻辑核心数的一半，向下取整且至少两个', async t => {
   for (const [cores, limit] of [
     [1, 2],

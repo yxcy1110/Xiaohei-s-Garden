@@ -217,11 +217,13 @@ export function grading(renderer, camera) {
     warm = warmup(renderer, camera)
   // Request the shader programs in batches. Preparing against the linear
   // multisample target avoids compiling a second set for the sRGB canvas.
-  render.enqueue = async (source, complete = false) => {
+  render.enqueue = async (source, complete = false, onProgress) => {
     renderer.setRenderTarget(color)
     try {
-      await warm.enqueue(source)
-      if (complete) await warm.submit(source)
+      // A cached link can finish in a single frame. Show the batches of
+      // scene materials and their variants as they go to the driver too.
+      await warm.enqueue(source, f => onProgress?.(f / 3))
+      if (complete) await warm.submit(source, f => onProgress?.((1 + f) / 3))
     } finally {
       renderer.setRenderTarget(null)
     }
@@ -232,10 +234,10 @@ export function grading(renderer, camera) {
   // compileAsync() only follows the current program of each material. Wait for
   // all of them, including the scenes of other modules.
   render.prepare = async (source, onProgress) => {
-    await render.enqueue(source, true)
+    await render.enqueue(source, true, onProgress)
     renderer.compile(scene, ortho)
     renderer.getContext().flush()
-    await warm.settle(onProgress)
+    await warm.settle(f => onProgress?.((2 + f) / 3))
   }
   return render
   function render(source, style, air, quality, transparent = false) {

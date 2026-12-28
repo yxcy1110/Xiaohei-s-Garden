@@ -59,7 +59,7 @@ export function warmup(renderer, camera) {
     return stalled ? 0 : count
   }
 
-  async function enqueue(root, scene = root, shadow = false) {
+  async function enqueue(root, onProgress, scene = root, shadow = false) {
     const gl = renderer.getContext()
     if (gl.isContextLost()) return
     function compile(objects) {
@@ -73,7 +73,11 @@ export function warmup(renderer, camera) {
         if (shadow) scene.fog = fog
       }
     }
-    if (!renderer.extensions?.has('KHR_parallel_shader_compile') || stalled) return compile(root)
+    if (!renderer.extensions?.has('KHR_parallel_shader_compile') || stalled) {
+      compile(root)
+      onProgress?.(1)
+      return
+    }
     const meshes = [],
       batch = new T.Group()
     root.traverse(m => {
@@ -95,12 +99,13 @@ export function warmup(renderer, camera) {
         compile(batch)
       } while (i < meshes.length && programs.length < stop)
       gl.flush()
+      onProgress?.(i / meshes.length)
     }
   }
 
   // Submits what compile() leaves out, hidden meshes included: snow on the
   // boughs and coins are built long before they are first seen.
-  async function submit(scene) {
+  async function submit(scene, onProgress) {
     const paints = new T.Group(),
       shadows = new T.Group()
     scene.traverse(mesh => {
@@ -115,8 +120,9 @@ export function warmup(renderer, camera) {
             like(m, { material: { get: () => dress(mesh.customDepthMaterial ?? plain, paint) } })
           )
     })
-    await enqueue(paints, scene)
-    if (renderer.shadowMap.enabled) await enqueue(shadows, scene, true)
+    const cast = renderer.shadowMap.enabled
+    await enqueue(paints, f => onProgress?.(cast ? f / 2 : f), scene)
+    if (cast) await enqueue(shadows, f => onProgress?.((1 + f) / 2), scene, true)
   }
 
   // Waits for the driver without blocking on it. Asking whether a program is

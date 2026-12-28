@@ -1,3 +1,5 @@
+import { makeDisplacement } from '#character/mesh/displacement-kernel.mjs'
+import { makeConstraints } from './constraint-kernel.mjs'
 import { HZ } from '#core/time.mjs'
 import { makeTailContact } from './tail-contact.mjs'
 import { SoftCat } from './xpbd.mjs'
@@ -15,6 +17,7 @@ function contacts(sim) {
   const slot = new Uint32Array(sim.n),
     order = new Uint16Array(sim.n),
     sums = new Float64Array(sim.n)
+  const down = new Float64Array(9)
   function stencil(r) {
     let size = 0
     for (let j = off[r]; j < off[r + 1]; j++) {
@@ -29,12 +32,35 @@ function contacts(sim) {
         sums[slot[id] - 1] += w[j] * weights[k]
       }
     }
-    let norm = 0
+    let part = 0,
+      largest = 0
     for (let j = 0; j < size; j++) {
       slot[order[j]] = 0
-      norm += Math.abs(sums[j])
+      if (sums[j] > largest) {
+        largest = sums[j]
+        part = sim.kind[order[j]]
+      }
     }
-    return (rows[r] = { ids: order.slice(0, size), a: sums.slice(0, size), norm, h: 0, next: null })
+    // Separate the dominant body part from the rest, and the negative
+    // coefficients from both. A swinging leg cannot pull all soles down.
+    let own = 0,
+      other = 0,
+      negative = 0
+    for (let j = 0; j < size; j++) {
+      if (sums[j] < 0) negative -= sums[j]
+      else if (sim.kind[order[j]] === part) own += sums[j]
+      else other += sums[j]
+    }
+    return (rows[r] = {
+      ids: order.slice(0, size),
+      a: sums.slice(0, size),
+      part,
+      own,
+      other,
+      negative,
+      h: 0,
+      next: null
+    })
   }
   // Only R acts on cPose here. Prove the empty-band shortcut for both
   // limits by projecting a constant height in exactly the normal order.
@@ -130,19 +156,30 @@ function contacts(sim) {
     sortContacts(count)
   }
   const lift = new Float64Array(sim.n)
+  let rise = 0,
+    drop = 0
+  function refresh(i, d) {
+    lift[i] = d
+    if (d > rise) rise = d
+    if (d < 0) {
+      const part = sim.kind[i]
+      if (-d > drop) drop = -d
+      if (-d > down[part]) down[part] = -d
+    }
+  }
   function solve(x, g, m) {
     if (!active.length) return
-    // Signed subdivision weights can amplify offsets. A row further
-    // above the floor than its L1 bound cannot contact it. Refresh the
-    // bound after each projected change, including Float32 rounding.
-    let reach = 0
+    // A positive term can only move down with its node. A negative term
+    // can only move down as its node rises. Widen the bounds after every
+    // correction, including its rounding to Float32.
+    rise = drop = 0
+    down.fill(0)
     for (let y = 1, i = 0; y < x.length; y += 3, i++) {
-      lift[i] = x[y] - g[y]
-      reach = Math.max(reach, Math.abs(lift[i]))
+      refresh(i, x[y] - g[y])
     }
     for (let j = 0; j < active.length; j++) {
-      const { ids, a, h, norm } = active[j]
-      if (h > norm * reach + 1e-10) continue
+      const { ids, a, h, own, part, other, negative } = active[j]
+      if (h > own * down[part] + other * drop + negative * rise + 1e-10) continue
       let gap = h
       for (let k = 0; k < ids.length; k++) gap += a[k] * lift[ids[k]]
       if (gap >= -1e-9) continue
@@ -153,8 +190,7 @@ function contacts(sim) {
         const i = ids[k],
           y = 3 * i + 1
         x[y] += m[i] * a[k] * dl
-        lift[i] = x[y] - g[y]
-        reach = Math.max(reach, Math.abs(lift[i]))
+        refresh(i, x[y] - g[y])
       }
     }
   }
@@ -173,7 +209,11 @@ export class PoseCat extends SoftCat {
     this.neutralEdges = this.rest.slice()
     this.velTarget = new Float32Array(this.p.length)
     this.poseVolumes = this.vol.slice()
-    this.ctrl = rig.c0.slice()
+    this.constraints = makeConstraints(this)
+    // The contact solver and the accelerated binding share the same weights.
+    this.binding = makeDisplacement(this)
+    if (this.binding) this.weights = this.binding.weights
+    this.ctrl = this.binding?.controls ?? rig.c0.slice()
     this.mix = 0
     this.enabled = false
     this.tracking = false
@@ -415,10 +455,15 @@ export class PoseCat extends SoftCat {
       this.tracking = false
     }
   }
+  displace() {
+    const base = this.rig.cPose
+    if (this.binding) this.binding.displace(this.off, base)
+    else displacement(this.K, this.off, base, this.ctrl)
+  }
   skin(out) {
     const c = this.rig.cPose
     if (!this.mix || (!this.moving && !this.active)) return subdivide(this.K, c, out)
-    displacement(this.K, this.off, c, this.ctrl)
+    this.displace()
     if (this.mix < 1)
       for (let i = 0; i < c.length; i++) this.ctrl[i] = c[i] + (this.ctrl[i] - c[i]) * this.mix
     if (this.detached) this.ctrl.set(c.subarray(3 * 3146, 3 * 3402), 3 * 3146)

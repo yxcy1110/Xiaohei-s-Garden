@@ -97,6 +97,11 @@ export const i64 = {
 export const f64 = {
   const: v => [0x44, ...new Uint8Array(new Float64Array([v]).buffer)],
   load: load([0x2b, 3]),
+  loadSingle: load([0x2a, 2]),
+  storeSingle: store([0x38, 2]),
+  promote: unary([0xbb]),
+  demote: unary([0xb6]),
+  sqrt: unary([0x9f]),
   store: store([0x39, 3]),
   lt: binary([0x63]),
   le: binary([0x65]),

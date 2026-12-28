@@ -11,6 +11,10 @@
 // Everything unusual is left to barrier.mjs: a mask of vertices, coordinates in
 // another array, single precision. Without WebAssembly or SIMD there is no
 // kernel at all, and the rig keeps to barrier.mjs throughout.
+import { makeHeadPasses } from './body-head.mjs'
+import { makeBodyPasses } from './body-kernel.mjs'
+import { makeFairing } from './fairing-kernel.mjs'
+import { makeSkinPasses } from './skin-kernel.mjs'
 import { around, projectCells } from './barrier.mjs'
 import { assemble, define, f64, f64x2, flow, i32, i64, instantiate } from './wasm.mjs'
 
@@ -326,7 +330,7 @@ const total = (at, size) =>
 // length, or null. Both tables are copied: like everywhere else a topology is
 // never edited in place. Only the pose worker asks for one, so the page itself
 // never waits for a compiler.
-export function makeVolumeKernel(t, v0, length) {
+export function makeVolumeKernel(t, v0, length, rig) {
   const size = v0.length
   // Offsets of corners and numbers of cells take 16 bits.
   if (size < 2 || size > 65536 || t.length < 4 * size || length % 3 || length > 8192) return null
@@ -351,8 +355,23 @@ export function makeVolumeKernel(t, v0, length) {
     next: room((size + 63) >> 3),
     settled: room(4)
   }
+  // Pose workers share one compilation and one copy of the coordinates.
+  const controls = rig ? room(rig.cPose.byteLength) : 0
+  const head = rig && makeHeadPasses(rig, room)
+  const body = rig && makeBodyPasses(rig, room)
+  const fair = rig && makeFairing(rig, room)
+  const skin = rig && makeSkinPasses(rig, room, at.points, controls)
   const code = assemble(
-    { settle: settle(), mark: mark(at), project: project(at, size, length), total: total(at, size) },
+    {
+      settle: settle(),
+      mark: mark(at),
+      project: project(at, size, length),
+      total: total(at, size),
+      ...head?.functions,
+      ...body?.functions,
+      ...fair?.functions,
+      ...skin?.functions
+    },
     Math.ceil(end / 65536)
   )
   const run = instantiate(code)
@@ -369,6 +388,16 @@ export function makeVolumeKernel(t, v0, length) {
   for (let l = 0; l < size; l++) neutral += v0[l]
   return {
     points,
+    attach(owner) {
+      if (!rig || owner !== rig) return
+      const cage = new Float64Array(buffer, controls, rig.cPose.length)
+      cage.set(rig.cPose)
+      rig.cPose = cage
+      fair.attach(run)
+      body.attach(run)
+      head.attach(run)
+      skin?.attach(run)
+    },
     // The table it was made from, to tell one body from another.
     cells: t,
     bytes: buffer.byteLength,

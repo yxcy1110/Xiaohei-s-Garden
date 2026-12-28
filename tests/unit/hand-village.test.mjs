@@ -8,8 +8,8 @@ import { landUniforms } from '#game/world/lighting/landscape-shader.mjs'
 import { occupancy } from '#game/world/camera/occluder.mjs'
 import { pickRanges } from '#game/world/landscape/ground-pick.mjs'
 import { nets, thin } from '#game/world/landscape/sparse.mjs'
-import { sparse } from '#game/world/landscape/parcels.mjs'
-import { levels } from '#game/world/landscape/relief.mjs'
+import { parcel, sparse } from '#game/world/landscape/parcels.mjs'
+import { desktopLevels, levels } from '#game/world/landscape/relief.mjs'
 import { blur, origin, sharpness } from '#game/world/landscape/sight.mjs'
 import { price, Stretches } from '#game/world/landscape/stretches.mjs'
 import { patches } from '#game/world/plants/sward-rings.mjs'
@@ -358,7 +358,7 @@ test('指针在手机版地面上拾到同一个点、同一种地面，刚画�
   assert.ok(stood > 60, '铺面命中 ' + stood)
 })
 
-test('地面每一级都严丝合缝，留全块边，误差不超过那一级的容许值', () => {
+function checkRelief(tiles, levels, handset) {
   // 只出现一次的有向边就是块的边界；内部若有裂缝或翻面，边界会变。
   const border = index => {
     const edges = new Set()
@@ -396,11 +396,68 @@ test('地面每一级都严丝合缝，留全块边，误差不超过那一级�
             const h = p[3 * (x + row * y) + 1],
               off = Math.abs(h - u * p[3 * a + 1] - v * p[3 * b + 1] - (1 - u - v) * p[3 * c + 1])
             // 岸线更严，水底更宽。
-            worst = Math.max(worst, Math.abs(h - water) < 0.5 ? 3 * off : h < water ? off / 3 : off)
+            worst = Math.max(
+              worst,
+              Math.abs(h - water) < 0.5 ? 3 * off : handset && h < water ? off / 3 : off
+            )
           }
       }
       assert.ok(worst <= rise + 1e-6, `第 ${i} 块第 ${level} 级高差 ${worst} 超过 ${rise}`)
     }
+  }
+}
+
+test('地面每一级都严丝合缝，留全块边，误差不超过那一级的容许值', () => {
+  checkRelief(tiles, levels, true)
+})
+
+test('桌面草坡合批保留拾取和完整法线，近景用原网，远景按 0.4 像素选级', async () => {
+  const { grounds } = await import('#game/world/landscape/soil.mjs'),
+    combined = grounds(new T.Scene(), landUniforms(new Environment()).u, { batch: true }),
+    joined = tiles.map(t => ({ ...t, mesh: combined[carpets.indexOf(t.mesh)] }))
+  assert.equal(combined.length, carpets.length)
+  for (const [i, mesh] of combined.entries()) {
+    const g = mesh.geometry,
+      h = carpets[i].geometry
+    assert.ok(same(g.attributes.position.array, h.attributes.position.array))
+    assert.ok(same(g.index.array, h.index.array))
+  }
+  for (const { mesh, shift, old } of joined) {
+    const n = old.attributes.normal.array
+    assert.ok(same(mesh.geometry.attributes.normal.array.subarray(3 * shift, 3 * shift + n.length), n))
+  }
+  checkRelief(joined, desktopLevels, false)
+  const used = new Set()
+  for (const camera of Object.values(views)) {
+    const lists = combined.map(mesh => draw(mesh, camera)),
+      batches = lists.map((list, i) => leaves(combined[i], list)),
+      [x, y, z] = origin(camera, []),
+      scale = sharpness(painter(), camera) * blur
+    assert.ok(lists.flat().length < 22)
+    assert.ok(count(lists.flat()) < 485666 * 0.5)
+    for (const { mesh, leaf, old } of joined) {
+      const { by } = batches[combined.indexOf(mesh)][leaf]
+      if (!by.length) continue
+      assert.equal(by.length, 1)
+      used.add(by[0])
+      if (by[0] === 0) continue
+      const away = old.boundingBox.distanceToPoint(new T.Vector3(x, y, z))
+      assert.ok(desktopLevels[by[0] - 1].rise * scale <= (away + 0.5) * 0.4)
+    }
+  }
+  assert.ok(used.has(0) && used.size >= 3)
+  const was = pickRanges(desk.ground),
+    now = pickRanges(combined),
+    read = h => [h.distance, ...h.point, ...h.normal]
+  for (let i = 0; i < 64; i++) {
+    const x = ((i * 0.754877666) % 1) * 170 - 95,
+      z = ((i * 0.569840291) % 1) * 170 - 95,
+      ray = new T.Raycaster(new T.Vector3(x, 60, z), new T.Vector3(0.03, -1, 0.05).normalize())
+    checkValues(
+      ray.intersectObjects(now, false).map(read),
+      ray.intersectObjects(was, false).map(read),
+      '桌面拾取 ' + i
+    )
   }
 })
 
@@ -491,6 +548,27 @@ test('雪地里小猫身边仍用完整的地面网，走远或雪化后换回',
   assert.equal(whole().length, 0)
   climateState.value.y = snow
   focusAt.value.copy(at)
+})
+
+test('桌面房顶和桥栏淡出时保留原始面序，只裁去画外的连续段', () => {
+  const g = new T.BufferGeometry()
+  const p = [],
+    indices = []
+  // 三组位置交替，画面里只见第一、三组。第三组更靠左，空间排序会改变叠色。
+  for (const x of [1, 200, -1]) {
+    const a = p.length / 3
+    p.push(x, 0, 0, x + 1, 0, 0, x, 1, 0)
+    for (let i = 0; i < 6144; i++) indices.push(a, a + 1, a + 2)
+  }
+  g.setIndex(indices)
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  const mesh = parcel(new T.Mesh(g, new T.MeshBasicMaterial({ transparent: true, opacity: 0.4 })))
+  const runs = draw(mesh, lens([0, 0, 10], [0, 0, 0]))
+  assert.deepEqual(Array.from(g.index.array), indices)
+  assert.equal(runs.length, 2)
+  assert.ok(runs[0].from === 0 && runs[0].to <= runs[1].from && runs[1].to === indices.length)
+  assert.equal(count(runs), 2 * 6144)
+  assert.deepEqual(g.drawRange, { start: 0, count: Infinity })
 })
 
 test('合段总是最省：次数乘单价加上面数，不多于任何别的分法', () => {

@@ -1,5 +1,5 @@
 // Only the picture can rest. The input, replay, audio and simulation clocks
-// still see every turn of the handset's normal presentation loop.
+// still see every turn of the normal presentation loop.
 const settle = 1.5,
   refresh = 500
 

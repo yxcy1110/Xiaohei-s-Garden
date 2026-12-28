@@ -91,12 +91,13 @@ function lean({ lean, headDy, headDz }, { count, ids, rest: w }, x) {
     x[i + 2] = -0.115 + b * si + c * co + head * dz
   }
 }
-function nod({ angular, hub }, { count, ids, rest: w }, v) {
+function nod({ angular, hub }, { count, ids, rest: w, integrate }, v) {
   // Flow a rigid angular velocity through a smoothly tapered neck. A
   // position-dependent turn evaluated only once may fold the back of the
   // head into the shoulders on a high look-up.
   const { x: wx, y: wy, z: wz } = angular,
     { x: hx, y: hy, z: hz } = hub
+  if (integrate?.(v, wx, wy, wz, hx, hy, hz)) return
   for (let n = 0; n < count; n++) {
     const j = ids[n]
     v[j] -= hx
@@ -137,11 +138,11 @@ function nod({ angular, hub }, { count, ids, rest: w }, v) {
 
 export function roundJaw(state, field, x) {
   if (state.jawStrength) {
-    fitJaw(state, field.jaw, x)
-    fillBowl(state, field.bowl, x)
+    if (!field.jaw.correct?.(state, x)) fitJaw(state, field.jaw, x)
+    if (!field.bowl.correct?.(state, x)) fillBowl(state, field.bowl, x)
   }
   if (state.roundness) {
-    fillShell(state, field.shell, x)
+    if (!field.shell.correct?.(state, x)) fillShell(state, field.shell, x)
     fillRim(state, field.rim, x)
   }
 }

@@ -5,6 +5,8 @@
 // of the tile, so neighbours of different levels meet without a gap.
 
 import { BufferAttribute, BufferGeometry, Mesh } from '#three/three.module.js'
+import { mobile } from '#game/mobile.mjs'
+import { blur } from './sight.mjs'
 import { K } from '#game/world/terrain/units.mjs'
 import { plant, stretch, Stretches } from './stretches.mjs'
 
@@ -15,6 +17,17 @@ export const levels = [
   { rise: 0.06, turn: 0.14 },
   { rise: 0.15, turn: 0.3 }
 ]
+// Desktops draw the original triangles close up. Allow a new index only
+// when the error of its terrain would cover less than 0.4 screen pixels.
+// The lighting also benefits from keeping the original Float32 normals.
+export const desktopLevels = [
+  { rise: 0.006, turn: 0.022 },
+  { rise: 0.022, turn: 0.05 },
+  { rise: 0.06, turn: 0.085 }
+]
+const detail = mobile ? levels : desktopLevels,
+  rises = mobile ? levels.map(l => l.rise) : [0, ...desktopLevels.map(l => (l.rise * blur) / 0.4)],
+  version = rises.map((_, i) => (mobile ? i + 1 : i))
 // Half the side of the square around the cat where snow keeps its prints.
 const prints = 10.5 * K,
   // Vertices in one mesh, as many as short indices reach.
@@ -46,8 +59,8 @@ export function carpet(tiles, material, water, { focusAt, climateState }) {
       rows = new Stretches({
         trees,
         ends,
-        rises: levels.map(l => l.rise),
-        version: levels.map((_, i) => i + 1),
+        rises,
+        version,
         margin: 0.5
       })
     rows.dense = dense
@@ -63,7 +76,7 @@ function join(list, water) {
     sum = of => list.reduce((n, tile, i) => n + of(tile.geometry, i), 0),
     count = sum(g => g.attributes.position.count),
     position = new Float32Array(3 * count),
-    normal = new Int16Array(4 * count),
+    normal = mobile ? new Int16Array(4 * count) : new Float32Array(3 * count),
     whole = new Uint16Array(sum(g => g.index.count)),
     rest = new Uint16Array(sum((_, i) => nets[i].index.length)),
     base = []
@@ -71,13 +84,15 @@ function join(list, water) {
   for (const { geometry: g } of list) {
     const { position: p, normal: n } = g.attributes
     position.set(p.array, 3 * used)
-    for (let i = 0; i < p.count; i++)
-      for (let k = 0; k < 3; k++) normal[4 * (used + i) + k] = Math.round(n.array[3 * i + k] * 32767)
+    if (mobile) {
+      for (let i = 0; i < p.count; i++)
+        for (let k = 0; k < 3; k++) normal[4 * (used + i) + k] = Math.round(n.array[3 * i + k] * 32767)
+    } else normal.set(n.array, 3 * used)
     base.push(used)
     used += p.count
   }
   let at = 0
-  const ends = [whole, ...levels.map(() => rest)].map((out, v) => {
+  const ends = [whole, ...detail.map(() => rest)].map((out, v) => {
     if (v < 2) at = 0
     const cuts = [at / 3]
     list.forEach(({ geometry: g }, i) => {
@@ -90,7 +105,7 @@ function join(list, water) {
   })
   const geometry = new BufferGeometry()
     .setAttribute('position', new BufferAttribute(position, 3))
-    .setAttribute('normal', new BufferAttribute(normal, 4, true))
+    .setAttribute('normal', new BufferAttribute(normal, mobile ? 4 : 3, mobile))
     .setIndex(new BufferAttribute(whole, 1))
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
@@ -144,7 +159,7 @@ export function relief(position, normal, index, I, J, fixed, water = -Infinity) 
       w > 1 &&
       h > 1 &&
       !(stuck[i1 + row * j1] - stuck[i0 + row * j1] - stuck[i1 + row * j0] + stuck[i0 + row * j0])
-    node.level = free ? need(position, normal, row, i0, j0, i1, j1, water) : levels.length
+    node.level = free ? need(position, normal, row, i0, j0, i1, j1, water) : detail.length
     if (!node.level) return node
     const i = (i0 + i1) >> 1,
       j = (j0 + j1) >> 1,
@@ -158,7 +173,7 @@ export function relief(position, normal, index, I, J, fixed, water = -Infinity) 
   const root = split(0, 0, I, J),
     out = [],
     starts = [0]
-  for (let level = 0; level < levels.length; level++) {
+  for (let level = 0; level < detail.length; level++) {
     const used = new Uint8Array(row * (J + 1)),
       blocks = []
     for (let i = 0; i <= I; i++) used[i] = used[i + row * J] = 1
@@ -239,14 +254,14 @@ function need(position, normal, row, i0, j0, i1, j1, water) {
       // The water line runs far for a small change of height. The bed below
       // is only seen through the waves.
       if (Math.abs(y - water) < 0.5) rise *= 3
-      else if (y < water) rise /= 3
+      else if (mobile && y < water) rise /= 3
       const turn = Math.max(
         Math.abs(normal[o] - wm * normal[m] - wa * normal[a] - wb * normal[b]),
         Math.abs(normal[o + 1] - wm * normal[m + 1] - wa * normal[a + 1] - wb * normal[b + 1]),
         Math.abs(normal[o + 2] - wm * normal[m + 2] - wa * normal[a + 2] - wb * normal[b + 2])
       )
-      while (rise > levels[level].rise || turn > levels[level].turn)
-        if (++level === levels.length) return level
+      while (rise > detail[level].rise || turn > detail[level].turn)
+        if (++level === detail.length) return level
     }
   return level
 }

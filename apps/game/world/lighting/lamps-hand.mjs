@@ -135,8 +135,8 @@ export function handTraits(source) {
     .join('')
     .replace(/vec3 airlight\([^}]*\}/, '')
   return {
-    lit: /airlight\(|lampKnown=/.test(own),
-    gloss: /lampGloss=/.test(own)
+    lit: /airlight\s*\(|lampKnown\s*=/.test(own),
+    gloss: /lampGloss\s*=/.test(own)
   }
 }
 export const handGloss = lampParts.nearest + lampShineGLSL

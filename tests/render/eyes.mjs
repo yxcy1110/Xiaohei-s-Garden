@@ -73,7 +73,7 @@ const paint = (size, dust, blink = null) =>
 const closing = ([mood, angle]) => {
   const w = window.meadow,
     u = w.cat.skin.uniforms,
-    gl = w.renderer.getContext()
+    gl = window.eyeRenderer.getContext()
   w.kit.reset({ x: 0, z: 18, yaw: 0 })
   w.kit.d.mood.set(mood)
   w.step(164, {})
@@ -88,7 +88,7 @@ const closing = ([mood, angle]) => {
   const draw = (left, right = left) => {
     u.face_eyeL.value.x = left
     u.face_eyeR.value.x = right
-    w.renderer.render(w.scene, w.rig.camera || w.camera)
+    window.eyeRenderer.render(w.scene, w.rig.camera || w.camera)
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px)
     return Float32Array.from(
       { length: W * H },
@@ -334,6 +334,17 @@ try {
   // the mesh so the four-pixel margin can't count grass as another eyelid.
   await p.evaluate(() => {
     const w = window.meadow
+    // This sweep draws geometry directly without the garden's multisample
+    // target and grading pass. Give the isolated mesh its own MSAA canvas.
+    const gl = w.renderer.getContext()
+    const r = (window.eyeRenderer = new w.renderer.constructor({
+      alpha: true,
+      premultipliedAlpha: false,
+      antialias: true
+    }))
+    r.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false)
+    r.shadowMap.enabled = true
+    r.shadowMap.type = w.renderer.shadowMap.type
     w.scene.traverse(o => {
       if (!o.isLight && o !== w.cat.mesh) o.layers.disableAll()
     })
@@ -369,6 +380,7 @@ try {
       )
       sweeps.push({ ...s, crossed, veil, flash })
     }
+  await p.evaluate(() => window.eyeRenderer.dispose())
   for (const s of sweeps) {
     const label = s.mood + ' ' + s.angle
     assert.ok(s.columns > 90, label + ' 眼区过小')

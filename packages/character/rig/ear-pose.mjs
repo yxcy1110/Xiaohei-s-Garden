@@ -75,15 +75,27 @@ export const earZones = {
     }
   }))
 }
-// Points of one ear between its three phases.
-let work = new Float64Array(0)
+const controls = ['fold', 'tilt', 'turn', 'flop', 'stand', 'bulk', 'sweep']
 class Pinna {
   constructor(sign) {
     this.sign = sign
+    this.inputs = new Float64Array(controls.length)
+    this.curves = new WeakMap()
+    this.single = new Float64Array(3)
+    this.revision = 0
     for (const k of ['D', 'F', 'sin', 'cos']) this[k] = new Float64Array(M + 1)
   }
   setup(p, id) {
     const v = k => p[id + '.' + k] || 0
+    // A change of head pose alone leaves the local ear curve intact.
+    let changed = !this.revision
+    for (let i = 0; i < controls.length; i++) {
+      const value = v(controls[i])
+      if (value !== this.inputs[i]) changed = true
+      this.inputs[i] = value
+    }
+    if (!changed) return
+    this.revision++
     this.fold = v('fold') * rad
     this.tilt = v('tilt') * rad
     this.turn = v('turn') * rad
@@ -122,10 +134,25 @@ class Pinna {
   }
   // Pull the points of one ear towards their pose in the frame of the head.
   shape(zone, blend, head, v) {
-    if (work.length < 3 * zone.count) work = new Float64Array(3 * zone.count)
-    this.spread(zone, work)
-    this.swing(zone, work)
-    this.settle(zone, work, blend, head, v)
+    if (!zone.count) return
+    // Single-point editor zones are rewritten in place for every handle.
+    if (zone.count === 1) {
+      this.spread(zone, this.single)
+      this.swing(zone, this.single)
+      this.settle(zone, this.single, blend, head, v)
+      return
+    }
+    let curve = this.curves.get(zone)
+    if (!curve) {
+      curve = { points: new Float64Array(3 * zone.count), revision: -1 }
+      this.curves.set(zone, curve)
+    }
+    if (curve.revision !== this.revision) {
+      this.spread(zone, curve.points)
+      this.swing(zone, curve.points)
+      curve.revision = this.revision
+    }
+    this.settle(zone, curve.points, blend, head, v)
   }
   // Thickness, fold and hang, from the rest position to the packed points p.
   spread({ count, rest }, p) {

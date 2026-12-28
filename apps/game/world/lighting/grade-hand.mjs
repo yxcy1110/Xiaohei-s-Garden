@@ -1,6 +1,6 @@
 // The painted page on a phone. Every pixel of every frame pays for this pass,
 // whatever the garden shows. grading.mjs reads the picture up to 54 times for
-// one pixel; here it is 24 with the fog, for the same four styles in the same
+// one pixel; here it is 30 with the fog, for the same four styles in the same
 // single program:
 //  - contours and shade in the joints look along two crossed pairs instead of
 //    four, the near pair upright and the far one turned by an eighth;
@@ -42,20 +42,11 @@ export const handGather = `
   }`
 // The strokes of brush.mjs with half the reads. Each one lies between texels
 // and is an average of four by itself, so a side still rests on eight pixels.
-const longSide = `   vec3 m=centre*1.7;
-   float y=v*1.7,y2=v*v*1.7;`,
-  taps = /\/\/ A compact, overlapping sample[^]*?m\/=5\.7;y\/=5\.7;y2\/=5\.7;/
-export function handStrokes(brushes) {
-  if (!brushes.includes(longSide) || !taps.test(brushes)) throw Error('笔触代码已变，请核对 grade-hand.mjs')
-  return brushes
-    .replace(
-      longSide,
-      `   mediump vec3 m=centre*.85;
-   mediump float y=v*.85,y2=v*v*.85;`
-    )
-    .replace(
-      taps,
-      `for(int j=0;j<2;j++){
+export const handStrokes = `
+   vec2 stepper=side<2?along:across;
+   mediump vec3 m=centre*.85;
+   mediump float y=v*.85,y2=v*v*.85;
+   for(int j=0;j<2;j++){
     vec2 xy=uv+offset*(j==0?1.42:.80)+stepper*(j==0?.55:-.55);
     mediump vec4 ink=textureLod(colour,xy,0.);
     mediump vec3 s=mix(centre,ink.rgb,smoothstep(.982,1.,ink.a));
@@ -63,5 +54,3 @@ export function handStrokes(brushes) {
     m+=s;y+=l;y2+=l*l;
    }
    m/=2.85;y/=2.85;y2/=2.85;`
-    )
-}

@@ -28,10 +28,10 @@ const grade = grading(renderer, camera),
     { shadow: { matrix: new T.Matrix4() } }
   )
 grade.mist = mist
-function frame(foggy = true) {
+function frame(foggy = true, head = null) {
   drawn = []
   mist.active = foggy
-  grade(new T.Scene(), 4, { snow: 0, sunset: 0, rain: 0, night: 0 }, budget.y)
+  grade(new T.Scene(), 4, { snow: 0, sunset: 0, rain: 0, night: 0 }, budget.y, false, head)
   return drawn.at(-1).children[0].material
 }
 // Real frames at both sizes of the small picture: a half and a third.
@@ -53,8 +53,9 @@ const plain = source =>
     .replace(/\s+/g, ' ')
     .replace(/ ?([^\w ]) ?/g, '$1')
 const paint = frame(),
-  passes = { 着色: paint, 晨雾: mist.material },
-  code = { 着色: plain(paint.fragmentShader), 晨雾: plain(mist.material.fragmentShader) }
+  lens = frame(true, new T.Vector3(0, 0, -35)),
+  passes = { 着色: paint, 晨雾: mist.material, 景深: lens },
+  code = Object.fromEntries(Object.entries(passes).map(([k, v]) => [k, plain(v.fragmentShader)]))
 
 // The arguments of each call, split at the commas of the outer level.
 function calls(source, name) {
@@ -222,4 +223,32 @@ test('没有雾和灯晕时不多画一遍，也不读雾图', () => {
   assert.equal(drawn.length, 2)
   assert.ok(!reads())
   assert.ok(held(paint, size)[0] < Number(limit))
+})
+
+test('景深跟随猫头的镜头深度，共用色深缓冲和上屏绘制，平行视角回到原画面', () => {
+  const head = new T.Vector3(2, 1, -1)
+  camera.position.set(13, 11, 23)
+  camera.lookAt(-4, 0, 2)
+  camera.updateMatrixWorld()
+  try {
+    assert.notEqual(lens, paint)
+    assert.equal(frame(false, head), lens)
+    assert.equal(drawn.length, 2)
+    const expected = -head.clone().applyMatrix4(camera.matrixWorldInverse).z
+    assert.ok(Math.abs(lens.uniforms.focalDepth.value - expected) < 1e-6)
+    assert.ok(Math.abs(expected - camera.position.distanceTo(head)) > 0.1)
+    for (const k of ['colour', 'depth', 'hazeMap']) assert.equal(lens.uniforms[k], paint.uniforms[k])
+    assert.equal(frame(true), paint)
+    assert.equal(drawn.length, 3)
+    assert.equal(frame(true, head), lens)
+    assert.equal(drawn.length, 3)
+    camera.projectionMatrix.elements[11] = 0
+    camera.projectionMatrix.elements[15] = 1
+    assert.equal(frame(true, head), paint)
+  } finally {
+    camera.position.set(0, 0, 0)
+    camera.quaternion.identity()
+    camera.updateMatrixWorld()
+    camera.updateProjectionMatrix()
+  }
 })

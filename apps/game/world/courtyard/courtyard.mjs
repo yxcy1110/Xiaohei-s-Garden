@@ -11,7 +11,6 @@ import { rocker, rockerSolid, rockingChair, rockPose, rockIdle, rockAfter } from
 import { eaveDrips } from './eaves.mjs'
 import { bulbs, flicker, lampLevels, shadePlan, shadeRound } from '#game/world/lighting/lamps.mjs'
 import { shadeOf, shadeTexture } from '#game/world/lighting/lamp-shade.mjs'
-import { mobile } from '#game/mobile.mjs'
 import { parcel } from '#game/world/landscape/parcels.mjs'
 import {
   ground,
@@ -109,11 +108,10 @@ export function courtyard(parent, u = {}) {
   // The house and what always stands still. Quiet pieces, most of all the
   // single tiles, never had a shadow of their own. The strings of garlic and
   // peppers on the wall are nothing but specks.
-  if (mobile)
-    for (const i of [0, 1, 2, 3, 4, 8, 11]) {
-      const skin = meshes[i].geometry.attributes.skin.array
-      parcel(meshes[i], { margin: 1, unlit: v => skin[4 * v + 2] > 31.5, specks: i < 11 })
-    }
+  for (const i of [0, 1, 2, 3, 4, 8, 11]) {
+    const skin = meshes[i].geometry.attributes.skin.array
+    parcel(meshes[i], { margin: 1, unlit: v => skin[4 * v + 2] > 31.5, specks: i < 11 })
+  }
   // When a region has faded out completely, a plain block keeps its shadow
   // on the yard, so the light does not jump while the cat walks behind.
   const hidden = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })

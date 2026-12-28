@@ -259,3 +259,55 @@ test('普通地形仍检查当前障碍，斜向中点擦到柱脚时不能抄�
     assert.equal(!!target, post === corner)
   }
 })
+
+test('缩短受阻的长线先复查同一处，改道或退到柱前仍能通行', () => {
+  const { x, z } = locales[0],
+    at = (dx, dz = 0) => ({ x: x + dx, z: z + dz, y: bearing(x + dx, z + dz) }),
+    a = at(0),
+    t = new Trail([[x + 8.5, z, 0.07]]),
+    room = t.room
+  let checks = 0
+  t.room = function (...args) {
+    checks++
+    return room.apply(this, args)
+  }
+  assert.equal(t.line(a, at(11), 0.086, false, true), false)
+  const first = checks
+  for (const d of [10.6, 10.25, 9.8]) {
+    checks = 0
+    assert.equal(t.line(a, at(d), 0.086, false, true), false)
+    assert.ok(checks * 4 < first)
+  }
+  for (const b of [at(6.5), at(11, 2)]) {
+    assert.ok(t.line(a, b, 0.086, false, true))
+    assert.ok(t.line(a, b, 0.086))
+  }
+})
+
+test('重规划沿用工作区，短搜和同价分岔不受上次遗留的候选或封闭集影响', () => {
+  const t = new Trail([]),
+    nodes = []
+  const cell = (x, z) => {
+    const v = { x, z, y: 1, stone: -1, key: nodes.length, flat: [] }
+    nodes.push(v)
+    return v
+  }
+  const a = cell(0, 0),
+    left = cell(1, -1),
+    right = cell(1, 1),
+    b = cell(2, 0),
+    pen = cell(-2, 0)
+  a.flat.push(left, right)
+  left.flat.push(b)
+  right.flat.push(b)
+  t.hops = new Map()
+  t.get = i => nodes[i]
+  assert.deepEqual(t.search(pen, b), [])
+  const cut = t.outgoing
+  for (const path of [[a, left], [a, left, b], [a], [a, right], [a, left, b]]) {
+    assert.deepEqual(t.search(a, path.at(-1)), path)
+    assert.equal(t.outgoing, cut)
+    assert.equal(cut[pen.key], 1)
+    assert.equal(cut[a.key], 0)
+  }
+})

@@ -39,11 +39,13 @@ export function kitchenGarden(parent, u, ground = () => G) {
     mesh(parent, wood.geometry(), solidPaint(u), '菜园·竹木瓜石'),
     mesh(parent, leaves.geometry(), leafPaint(u), '菜园·叶与花')
   ]
+  parcel(meshes[1])
+  // Wind and the kitten bend the leaves.
+  parcel(meshes[2], { margin: 2.5 })
   if (mobile) {
     // Canes count their length in `guide`, which needs the full precision.
-    slim(parcel(meshes[1]), 'tint')
-    // Wind and the kitten bend the leaves.
-    slim(parcel(meshes[2], { margin: 2.5 }), 'tint', 'guide')
+    slim(meshes[1], 'tint')
+    slim(meshes[2], 'tint', 'guide')
   }
   const round = v => +v.toFixed(3)
   // Only the crowns block; the outer leaves stay within reach of the kitten.

@@ -41,8 +41,9 @@ export class Links {
   // One Jacobi pass from a to b.
   smooth(a, b, gain = 1) {
     const { regular, count, ids, weights, sizes, near } = this
-    let j = 0
-    for (let n = 0; n < regular; n++, j += 4) {
+    const start = this.pass?.(a, b, gain) ? regular : 0
+    let j = start * 4
+    for (let n = start; n < regular; n++, j += 4) {
       const i = ids[n],
         w = gain * weights[n],
         p = near[j],

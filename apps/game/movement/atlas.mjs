@@ -99,11 +99,12 @@ export function routeGuide(trail, read) {
 // A tied group commutes if all improving offers come strictly after the group.
 // Equal improving offers can still disagree about the parent of a cell.
 export function conflicts(trail, open, closed, first, g, b, ambiguous) {
-  const tied = new Set([first.v])
+  const tied = new Set([first]),
+    score = open.scores[0]
   function collect(j) {
-    const e = open[j]
-    if (!e || e.score !== first.score) return
-    if (!closed[e.v.key]) tied.add(e.v)
+    if (j >= open.length || open.scores[j] !== score) return
+    const v = open.nodes[j]
+    if (!closed[v.key]) tied.add(v)
     collect(j * 2 + 1)
     collect(j * 2 + 2)
   }
@@ -116,7 +117,7 @@ export function conflicts(trail, open, closed, first, g, b, ambiguous) {
       if (closed[n.key]) continue
       const price = g[v.key] + stepPrice(v, n, false)
       if (price >= g[n.key]) continue
-      if (price + gap(n, b) * priorityWeight <= first.score) return true
+      if (price + gap(n, b) * priorityWeight <= score) return true
       const last = offered.get(n)
       if (price === last) ambiguous.add(n.key)
       if (last === undefined || price < last) offered.set(n, price)

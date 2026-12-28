@@ -419,13 +419,14 @@ export class TailUnit {
     this.solve(r.cPose, r.p, r.active18 ? r.art.pelvis : r.matrices[1])
     this.proxies(r.xPose)
     for (const l of this.links) r.art.tailCenters[l.i].copy(l.p)
-    for (const [id, i] of [
-      ['tail1', 3],
-      ['tail2', 7],
-      ['tail3', 11],
-      ['tail', 11]
-    ])
-      r.handles[id].copy(this.links[i].p)
+    if (r.handles)
+      for (const [id, i] of [
+        ['tail1', 3],
+        ['tail2', 7],
+        ['tail3', 11],
+        ['tail', 11]
+      ])
+        r.handles[id].copy(this.links[i].p)
     r.autoTailLift = Math.atan(this.clearance + this.floor) / rad
     for (const k in r.p) if (k.startsWith('tail')) r.applied[k] = r.p[k]
     r.limited =

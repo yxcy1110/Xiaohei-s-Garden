@@ -97,6 +97,11 @@ export const i64 = {
 export const f64 = {
   const: v => [0x44, ...new Uint8Array(new Float64Array([v]).buffer)],
   load: load([0x2b, 3]),
+  loadSingle: load([0x2a, 2]),
+  storeSingle: store([0x38, 2]),
+  promote: unary([0xbb]),
+  demote: unary([0xb6]),
+  sqrt: unary([0x9f]),
   store: store([0x39, 3]),
   lt: binary([0x63]),
   le: binary([0x65]),
@@ -121,6 +126,21 @@ export const f64x2 = {
     ...simd(0x5d, 3, ...leb(offset)),
     ...simd(0x57, 3, ...leb(offset), 1)
   ],
+  // Two Float32 values at unrelated addresses become a pair of doubles.
+  gatherSingle: (a, b, offset) => [
+    ...b,
+    ...a,
+    ...simd(0x5c, 2, ...leb(offset)),
+    ...simd(0x56, 2, ...leb(offset), 1),
+    ...simd(0x5f)
+  ],
+  demote: unary(simd(0x5e)),
+  storeLane: (at, value, offset, lane) => [...at, ...value, ...simd(0x5a, 2, ...leb(offset), lane)],
+  select: (a, b, mask) => [...a, ...b, ...mask, ...simd(0x52)],
+  lt: binary(simd(0x49)),
+  neg: unary(simd(0xed)),
+  sqrt: unary(simd(0xef)),
+  div: binary(simd(0xf3)),
   le: binary(simd(0x4b)),
   ge: binary(simd(0x4c)),
   add: binary(simd(0xf0)),

@@ -32,6 +32,9 @@ const veilGLSL = `
 // What the last step does once a shader has written its colour.
 const last = `
  void nightAfter(){
+  // Noon is an identity transform, including the sky and the fur. This
+  // decision depends only on uniforms, so subsequent derivatives stay valid.
+  if(nightVeil.w==0.&&lampOn==0.)return;
   vec3 day=gl_FragColor.rgb,c=nightTone(day);
   #ifdef LAMP_WATER
   // The jade and gold of the day belong to the sun.
@@ -48,7 +51,8 @@ const last = `
    vec3 own=lampOwn;
    #ifdef LAMP_WATER
    if(lampRow[5].r>.002)own+=lampTrail(lampSpot,day);
-   #else
+   ${mobile ? 'own+=lampPanes(lampSpot);' : ''}
+   #elif !defined(LAMP_NONE)
    if(lampKnown>.5){
     // Without a normal of its own the slope is read from the surface, softly.
     vec3 N=lampFace;float round_=.12;
@@ -62,10 +66,12 @@ const last = `
     // Wet stone is darker but shines: a little of it scatters, and where the
     // shader knows its gloss the lamps themselves are drawn out in it.
     own+=E*lampWet*.05*smoothstep(.55,.95,N.y);
+    #ifndef LAMP_MATT
     if(lampFine>.5&&lampGloss>.01){
      vec3 V=isOrthographic?vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):normalize(cameraPosition-lampSpot);
      own+=lampShine(lampSpot,N,V,lampRough)*lampGloss;
     }
+    #endif
     #else
     own+=E/(1.+.5*E.r)*(.005+.21*edge);
     #endif
@@ -79,17 +85,6 @@ const last = `
   gl_FragColor.rgb=c;
  }
 `
-const cut = (text, from, to) => {
-  if (text.split(from).length !== 2) throw Error('夜色最后一步已变，请核对 nightfall.mjs')
-  return text.replace(from, to)
-}
-const handLast = [
-  // The house stands in the pond as soft shapes; its panes are lit here.
-  ['own+=lampTrail(lampSpot,day);', 'own+=lampTrail(lampSpot,day);\n   own+=lampPanes(lampSpot);'],
-  ['   #else\n   if(lampKnown>.5){', '   #elif !defined(LAMP_NONE)\n   if(lampKnown>.5){'],
-  ['    if(lampFine>.5&&lampGloss>.01){', '    #ifndef LAMP_MATT\n    if(lampFine>.5&&lampGloss>.01){'],
-  ['*lampGloss;\n    }', '*lampGloss;\n    }\n    #endif']
-].reduce((text, [from, to]) => cut(text, from, to), last)
 // The lantern on the pond: a broken streak below it, drawn from the same
 // ripples as the rest of the water, and the glow its light leaves in the murky
 // water close by. The house needs none: its lit door and windows are in the
@@ -101,7 +96,7 @@ const trail = `
   L/=sqrt(d2);
   vec3 view=normalize(mix(cameraPosition-P,300.*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]),smoothstep(40.,210.,overlook)));
   float t=airDrift.z;
-  vec2 s=swell(turnB,P.xz-airDrift.xy*.34-vec2(.5,.1)*t,11.3).xy*.062+swell(turnA,P.xz-airDrift.xy*1.7+vec2(-.3,.36)*t,4.3).xy*.034;
+  vec2 s=swell(turnB,P.xz-airDrift.xy*.34-vec2(.5,.1)*t,11.3).xy*.062+pondFine.xy*.034;
   vec3 H=normalize(view+L);vec2 g=-H.xz/max(H.y,.05)-s;float g2=dot(g,g);
   // The flame itself, and the wide weak sheen of all the small ripples.
   float part=(5.2*exp(-g2/.0055)+.35*exp(-g2/.030))*(.06+.94*pow(1.-clamp(dot(view,H),0.,1.),4.))*(1.-smoothstep(300.,3600.,d2));
@@ -113,16 +108,16 @@ const trail = `
  }
  // The moon on the pond, broken by the same ripples that carry the sunlight.
  vec3 moonTrail(vec3 P){
-  float t=airDrift.z,gust=windStrength(P.xz),px=max(length(dFdx(P.xz)),length(dFdy(P.xz)));
+  float gust=pondGust,px=max(length(dFdx(P.xz)),length(dFdy(P.xz)));
   // The slope it takes is drawn in by half. Strictly mirrored, the moon
   // would leave the pond at most bearings of the lens.
   vec3 lens=glintEye(P);vec2 wind=airDrift.xy,axis=.5*facetFor(lens,sunVector),eye=lens.xz/max(.05,length(lens.xz));
-  vec3 fine=swell(turnA,P.xz-wind*1.7+vec2(-.3,.36)*t,4.3);
+  vec3 fine=pondFine;
   float rough=mix(.075,.20,smoothstep(.05,1.8,gust)),spread=rough*rough;
-  vec2 tilt=(swell(turnA,P.xz-wind*.22,27.).xy*.42+swell(turnC,P.xz-wind*.35+vec2(.85,-.40)*t,17.).xy*.62+swell(turnB,P.xz-wind*.34,11.3).xy*.66+.22*fine.xy*smoothstep(.16,.05,px))*rough*3.05;
+  vec2 tilt=(swell(turnA,P.xz-wind*.22,27.).xy*.42+pondAcross*.62+swell(turnB,P.xz-wind*.34,11.3).xy*.66+.22*fine.xy*smoothstep(.16,.05,px))*rough*3.05;
   float lost=spread*(.18*slopeLoss(27.,px)+.39*slopeLoss(17.,px)+.43*slopeLoss(11.3,px));
   vec3 m=glint(axis-tilt,axis,eye,fine.z*smoothstep(.22,.07,px),spread,lost,.088);
-  return vec3(.60,.76,1.)*(.075*m.z+.24*m.x+.40*m.y)*lightLevel*(1.-.62*cloudField(P.xz))*(1.-weatherPass.y)*(.12+.88*getShadowMask())*(1.-.7*weatherPass.z);
+  return vec3(.60,.76,1.)*(.075*m.z+.24*m.x+.40*m.y)*lightLevel*(1.-.62*pondCloud)*(1.-weatherPass.y)*(.12+.88*pondShadow)*(1.-.7*weatherPass.z);
  }
 `
 const entry = /void main\(\)\s*\{/
@@ -166,22 +161,26 @@ export function nightTint(air, out = [1, 1, 1]) {
     out[i] = (1 + (dark[i] * deep - 1) * night) * (1 + (pale[i] - 1) * (early / 0.42))
   return out
 }
-// On a phone each material carries the lamps it can show and nothing else. The
-// steps of `last` it has no use for are cut out of the text.
+// Don't compile a field of lamps into every mote of pollen, or the
+// polished-surface reflection into a matte leaf. The two platforms keep
+// their own lighting equations for every material that uses them.
 function lampsFor(source, { fur, sea, at }) {
-  if (sea) return { define: '', code: lampParts.base + lampParts.cage + handTrailGLSL }
+  if (sea)
+    return {
+      define: '',
+      code: mobile ? lampParts.base + lampParts.cage + handTrailGLSL : lampFieldGLSL + trail
+    }
   const { lit, gloss } = handTraits(source)
-  return {
-    define: (lit || at ? '' : '#define LAMP_NONE\n') + (gloss && !fur ? '' : '#define LAMP_MATT\n'),
-    code: (lit || at ? handLampGLSL : '') + (gloss && !fur ? handGloss : '')
-  }
+  if (!lit && !at) return { define: '#define LAMP_NONE\n', code: '' }
+  const light = mobile ? handLampGLSL : lampFieldGLSL
+  if (!gloss || fur) return { define: '#define LAMP_MATT\n', code: light }
+  return { define: '', code: light + (mobile ? handGloss : lampShineGLSL) }
 }
 // Wraps a finished fragment shader. `lit` holds what the surface is made of.
 function wrap(source, options) {
   const { fur, sea, at, normal, eye } = options,
-    hand = mobile && lampsFor(source, options),
-    define =
-      (hand ? hand.define : '') + (fur ? '#define LAMP_FUR\n' : '') + (sea ? '#define LAMP_WATER\n' : '')
+    lampsUsed = lampsFor(source, options),
+    define = lampsUsed.define + (fur ? '#define LAMP_FUR\n' : '') + (sea ? '#define LAMP_WATER\n' : '')
   const note = at
     ? ` lampSpot=${at};lampKnown=${normal ? '2.' : '1.'};${normal ? `lampFace=${normal};` : ''}`
     : ''
@@ -192,8 +191,8 @@ function wrap(source, options) {
     veilGLSL +
     'uniform float lampOn,lampWet;uniform vec3 lampGain;' +
     (fur ? 'vec3 lampEye=vec3(0.,0.,1.);' : '') +
-    (hand ? hand.code : lampFieldGLSL + (sea ? trail : fur ? '' : lampShineGLSL)) +
-    (hand ? handLast : last) +
+    lampsUsed.code +
+    last +
     `\n void main(){\n nightScene();\n${note}${fur ? ` lampEye=${eye};` : ''}\n nightAfter();\n }`
   )
 }

@@ -36,7 +36,7 @@ function reads(source) {
     bodies.set(m[1], text.slice(at + 1, end(at)))
   }
   const count = body => {
-    const loop = body.match(/for\((?:int|float) (\w)=(\d+)\.?;\1(<|>=)(\d+)\.?;\1(?:\+\+|--)\)(\{)?/)
+    const loop = body.match(/for\((?:int|float) (\w+)=(\d+)\.?;\1(<|>=)(\d+)\.?;\1(?:\+\+|--)\)(\{)?/)
     if (loop) {
       const [head, , a, sign, b, brace] = loop,
         times = sign === '<' ? b - a : a - b + 1,
@@ -81,6 +81,8 @@ test('手机的水面和后期每个像素读贴图不到电脑的六成', t => 
     page = [reads(pageShader(false)), reads(pageShader(true))]
   t.diagnostic(`水面 ${water.join(' → ')}，后期 ${page.join(' → ')}`)
   assert.ok(water[1] <= 27 && water[1] < 0.6 * water[0], '水面 ' + water)
+  // 把互斥的风格分支也相加。桌面绘本四个角共用，省下四次采样。
+  assert.ok(page[0] <= 62, '桌面后期 ' + page[0])
   assert.ok(page[1] <= 34 && page[1] < 0.6 * page[0], '后期 ' + page)
 })
 
@@ -174,6 +176,7 @@ test('材质只带用得上的灯光：雨雪花瓣不带，会反光的才带�
   // 公用代码里的定义不算用到。
   assert.deepEqual(handTraits(fieldGLSL + plain), { lit: false, gloss: false })
   assert.deepEqual(handTraits(fieldGLSL + paint), { lit: true, gloss: false })
+  assert.deepEqual(handTraits('lampKnown = 2.; lampGloss = .5;'), { lit: true, gloss: true })
   assert.deepEqual(handTraits(fieldGLSL + glazed), { lit: true, gloss: true })
   // 六盏灯和流萤一盏不少。
   for (let i = 0; i < 6; i++) assert.ok(handLampGLSL.includes(`lampRow[${i}]`), '少了第 ' + i + ' 盏')

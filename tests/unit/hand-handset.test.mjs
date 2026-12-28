@@ -15,6 +15,7 @@ import {
 } from '#game/world/lighting/quality.mjs'
 import { physicsSwitch } from '#game/controls/physics-switch.mjs'
 import { qualityPanel } from '#game/controls/quality-controls.mjs'
+import { translate } from '#game/i18n/text.mjs'
 import { settingsPanel } from '#game/controls/settings-panel.mjs'
 import { Pace, Relief, stride } from '#game/world/systems/pace.mjs'
 import { shadeCull, Turns } from '#game/world/systems/turns.mjs'
@@ -538,6 +539,69 @@ function sheet(html = '') {
 }
 const slider = (key, name) => `<label>${name}<input data-key="${key}"></label>`,
   toggle = (id, title) => `<label>${title}<input id="${id}"></label>`
+test('电脑景深开关独立于画质档，检查页只在本次切换，手机不使用', () => {
+  const picture = 'kitten.graphics.05',
+    old = JSON.stringify(profiles.均衡),
+    { box, value } = drawer([[picture, old]]),
+    storage = put('localStorage', value),
+    { page } = sheet(),
+    back = put('document', { value: page })
+  const visit = (keep = true, hand = false) => {
+    const w = garden()
+    let input
+    w.graphics = graphics(w, keep, hand)
+    w.flush = () => (w.drawn = w.depthOfField)
+    w.ui = { say: text => (w.message = text) }
+    page.addEventListener = (type, fn) => {
+      if (type === 'input') input = fn
+    }
+    const panel = qualityPanel(w, slider, toggle)
+    return { w, panel, flip: checked => input({ target: { id: 'depthOfField', checked } }) }
+  }
+  try {
+    const { w, panel, flip } = visit()
+    assert.equal(w.depthOfField, false)
+    assert.equal(box.size, 1)
+    assert.equal(translate('景深'), 'Depth of field')
+    const note = panel.markup().match(/id="depthNote">([^<]*)/)[1]
+    assert.doesNotMatch(translate(note), /\p{Script=Han}/u)
+    // A temporary quality change must stay temporary when the lens is saved.
+    w.graphics.apply(profiles.特写, false)
+    flip(true)
+    assert.deepEqual([w.depthOfField, w.drawn, w.graphics.values], [true, true, profiles.特写])
+    assert.match(panel.markup(), /id="depthOfField"[^>]*checked/)
+    assert.equal(box.get(picture), old)
+    const again = visit()
+    assert.deepEqual([again.w.graphics.values, again.w.depthOfField], [profiles.均衡, true])
+    again.panel.change('preset', '精细')
+    assert.equal(again.w.depthOfField, true)
+    const check = visit(false)
+    assert.equal(check.w.depthOfField, false)
+    check.flip(true)
+    assert.equal(check.w.drawn, true)
+    check.flip(false)
+    assert.equal(check.w.drawn, false)
+    const phone = visit(true, true)
+    assert.doesNotMatch(phone.panel.markup(), /depthOfField/)
+    phone.flip(true)
+    assert.equal(phone.w.depthOfField, false)
+    assert.equal(visit().w.depthOfField, true)
+    again.flip(false)
+    assert.equal(visit().w.depthOfField, false)
+    const restore = put('localStorage', refuse)
+    try {
+      const blocked = visit()
+      blocked.flip(true)
+      assert.equal(blocked.w.drawn, true)
+      assert.match(blocked.w.message, /只在这次有效/)
+    } finally {
+      restore()
+    }
+  } finally {
+    back()
+    storage()
+  }
+})
 test('设置里写明何时自动调节，五档逐个点都对得上，不把没测过的写成结论', () => {
   const { page, show, text } = sheet(),
     back = put('document', { value: page })

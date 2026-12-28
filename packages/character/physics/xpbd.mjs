@@ -202,7 +202,7 @@ export class SoftCat {
       u = this.vel,
       old = this.prev,
       m = this.mass,
-      { edges: e, tetra: t } = this.data,
+      { tetra: t } = this.data,
       soft = this.soft
     const isolated = this.detached
     const relax = 0.54 + 2.55 * soft * soft
@@ -239,121 +239,8 @@ export class SoftCat {
         }
       }
       const dir = iter & 1 ? -1 : 1
-      const rest = this.rest,
-        flexes = this.alpha,
-        targets = this.poseVolumes || this.vol,
-        compliance = this.compliance,
-        skipEdges = isolated?.edge,
-        skipCells = isolated?.tet
-      for (let l = dir === 1 ? 0 : lam.length - 1; l >= 0 && l < lam.length; l += dir) {
-        if (skipEdges?.[l]) continue
-        const ai = e[l * 2],
-          bi = e[l * 2 + 1],
-          a = 3 * ai,
-          b = 3 * bi
-        // Reuse the reads within one constraint only. The next one must
-        // see the rounded positions written back to the Float32 array.
-        const pax = x[a],
-          pay = x[a + 1],
-          paz = x[a + 2],
-          pbx = x[b],
-          pby = x[b + 1],
-          pbz = x[b + 2]
-        const ma = m[ai],
-          mb = m[bi]
-        const dx = pbx - pax,
-          dy = pby - pay,
-          dz = pbz - paz
-        const r = Math.sqrt(dx * dx + dy * dy + dz * dz + 1e-16)
-        const alpha = relax * flexes[l]
-        const dl = (rest[l] - r - alpha * lam[l]) / (ma + mb + alpha)
-        lam[l] += dl
-        const s = (ma * dl) / r,
-          r2 = (mb * dl) / r
-        x[a] = pax - dx * s
-        x[a + 1] = pay - dy * s
-        x[a + 2] = paz - dz * s
-        x[b] = pbx + dx * r2
-        x[b + 1] = pby + dy * r2
-        x[b + 2] = pbz + dz * r2
-      }
-      for (let l = dir === 1 ? 0 : accum.length - 1; l >= 0 && l < accum.length; l += dir) {
-        if (skipCells?.[l]) continue
-        const k = l * 4,
-          ai = t[k],
-          bi = t[k + 1],
-          ci = t[k + 2],
-          di = t[k + 3],
-          a = ai * 3,
-          b = bi * 3,
-          c = ci * 3,
-          d = di * 3
-        const pax = x[a],
-          pay = x[a + 1],
-          paz = x[a + 2],
-          pbx = x[b],
-          pby = x[b + 1],
-          pbz = x[b + 2],
-          pcx = x[c],
-          pcy = x[c + 1],
-          pcz = x[c + 2],
-          pdx = x[d],
-          pdy = x[d + 1],
-          pdz = x[d + 2]
-        const ux = pbx - pax,
-          uy = pby - pay,
-          uz = pbz - paz,
-          vx = pcx - pax,
-          vy = pcy - pay,
-          vz = pcz - paz,
-          wx = pdx - pax,
-          wy = pdy - pay,
-          wz = pdz - paz
-        const bx = vy * wz - vz * wy,
-          by = vz * wx - vx * wz,
-          bz = vx * wy - vy * wx,
-          cx = wy * uz - wz * uy,
-          cy = wz * ux - wx * uz,
-          cz = wx * uy - wy * ux,
-          dx = uy * vz - uz * vy,
-          dy = uz * vx - ux * vz,
-          dz = ux * vy - uy * vx
-        const ax = -bx - cx - dx,
-          ay = -by - cy - dy,
-          az = -bz - cz - dz
-        const vol = ux * bx + uy * by + uz * bz
-        const target = targets[l],
-          alpha = (vol < target * 0.45 ? 0.002 : relax) * compliance[l]
-        const ma = m[ai],
-          mb = m[bi],
-          mc = m[ci],
-          md = m[di]
-        const denom =
-          ma * (ax * ax + ay * ay + az * az) +
-          mb * (bx * bx + by * by + bz * bz) +
-          mc * (cx * cx + cy * cy + cz * cz) +
-          md * (dx * dx + dy * dy + dz * dz) +
-          alpha +
-          1e-12
-        const dl = (target - vol - alpha * accum[l]) / denom
-        accum[l] += dl
-        const sa = ma * dl,
-          sb = mb * dl,
-          sc = mc * dl,
-          sd = md * dl
-        x[a] = pax + ax * sa
-        x[a + 1] = pay + ay * sa
-        x[a + 2] = paz + az * sa
-        x[b] = pbx + bx * sb
-        x[b + 1] = pby + by * sb
-        x[b + 2] = pbz + bz * sb
-        x[c] = pcx + cx * sc
-        x[c + 1] = pcy + cy * sc
-        x[c + 2] = pcz + cz * sc
-        x[d] = pdx + dx * sd
-        x[d + 1] = pdy + dy * sd
-        x[d + 2] = pdz + dz * sd
-      }
+      if (this.constraints) this.constraints.solve(dir, relax, isolated)
+      else this.projectConstraints(dir, relax)
       const pairs = this.rig?.active18 ? [] : this.pairs
       for (let k = 0; k < pairs.length; k += 3) {
         const a = pairs[k],
@@ -477,6 +364,132 @@ export class SoftCat {
     if (!this.active && biggest < 0.0009 && maxv < 0.009 && !this.tracking) this.home()
   }
 
+  // Reference path for the stand, unavailable WebAssembly, or other topologies.
+  projectConstraints(dir, relax) {
+    const {
+      p: x,
+      mass: m,
+      lam,
+      accum,
+      detached: isolated,
+      data: { edges: e, tetra: t }
+    } = this
+    const rest = this.rest,
+      flexes = this.alpha,
+      targets = this.poseVolumes || this.vol,
+      compliance = this.compliance,
+      skipEdges = isolated?.edge,
+      skipCells = isolated?.tet
+    for (let l = dir === 1 ? 0 : lam.length - 1; l >= 0 && l < lam.length; l += dir) {
+      if (skipEdges?.[l]) continue
+      const ai = e[l * 2],
+        bi = e[l * 2 + 1],
+        a = 3 * ai,
+        b = 3 * bi
+      // Reuse the reads within one constraint only. The next one must
+      // see the rounded positions written back to the Float32 array.
+      const pax = x[a],
+        pay = x[a + 1],
+        paz = x[a + 2],
+        pbx = x[b],
+        pby = x[b + 1],
+        pbz = x[b + 2]
+      const ma = m[ai],
+        mb = m[bi]
+      const dx = pbx - pax,
+        dy = pby - pay,
+        dz = pbz - paz
+      const r = Math.sqrt(dx * dx + dy * dy + dz * dz + 1e-16)
+      const alpha = relax * flexes[l]
+      const dl = (rest[l] - r - alpha * lam[l]) / (ma + mb + alpha)
+      lam[l] += dl
+      const s = (ma * dl) / r,
+        r2 = (mb * dl) / r
+      x[a] = pax - dx * s
+      x[a + 1] = pay - dy * s
+      x[a + 2] = paz - dz * s
+      x[b] = pbx + dx * r2
+      x[b + 1] = pby + dy * r2
+      x[b + 2] = pbz + dz * r2
+    }
+    for (let l = dir === 1 ? 0 : accum.length - 1; l >= 0 && l < accum.length; l += dir) {
+      if (skipCells?.[l]) continue
+      const k = l * 4,
+        ai = t[k],
+        bi = t[k + 1],
+        ci = t[k + 2],
+        di = t[k + 3],
+        a = ai * 3,
+        b = bi * 3,
+        c = ci * 3,
+        d = di * 3
+      const pax = x[a],
+        pay = x[a + 1],
+        paz = x[a + 2],
+        pbx = x[b],
+        pby = x[b + 1],
+        pbz = x[b + 2],
+        pcx = x[c],
+        pcy = x[c + 1],
+        pcz = x[c + 2],
+        pdx = x[d],
+        pdy = x[d + 1],
+        pdz = x[d + 2]
+      const ux = pbx - pax,
+        uy = pby - pay,
+        uz = pbz - paz,
+        vx = pcx - pax,
+        vy = pcy - pay,
+        vz = pcz - paz,
+        wx = pdx - pax,
+        wy = pdy - pay,
+        wz = pdz - paz
+      const bx = vy * wz - vz * wy,
+        by = vz * wx - vx * wz,
+        bz = vx * wy - vy * wx,
+        cx = wy * uz - wz * uy,
+        cy = wz * ux - wx * uz,
+        cz = wx * uy - wy * ux,
+        dx = uy * vz - uz * vy,
+        dy = uz * vx - ux * vz,
+        dz = ux * vy - uy * vx
+      const ax = -bx - cx - dx,
+        ay = -by - cy - dy,
+        az = -bz - cz - dz
+      const vol = ux * bx + uy * by + uz * bz
+      const target = targets[l],
+        alpha = (vol < target * 0.45 ? 0.002 : relax) * compliance[l]
+      const ma = m[ai],
+        mb = m[bi],
+        mc = m[ci],
+        md = m[di]
+      const denom =
+        ma * (ax * ax + ay * ay + az * az) +
+        mb * (bx * bx + by * by + bz * bz) +
+        mc * (cx * cx + cy * cy + cz * cz) +
+        md * (dx * dx + dy * dy + dz * dz) +
+        alpha +
+        1e-12
+      const dl = (target - vol - alpha * accum[l]) / denom
+      accum[l] += dl
+      const sa = ma * dl,
+        sb = mb * dl,
+        sc = mc * dl,
+        sd = md * dl
+      x[a] = pax + ax * sa
+      x[a + 1] = pay + ay * sa
+      x[a + 2] = paz + az * sa
+      x[b] = pbx + bx * sb
+      x[b + 1] = pby + by * sb
+      x[b + 2] = pbz + bz * sb
+      x[c] = pcx + cx * sc
+      x[c + 1] = pcy + cy * sc
+      x[c + 2] = pcz + cz * sc
+      x[d] = pdx + dx * sd
+      x[d + 1] = pdy + dy * sd
+      x[d + 2] = pdz + dz * sd
+    }
+  }
   skin(out) {
     // Bind displacements only. Never clip signed coefficients or clamp
     // final surface heights — contact belongs to the projected solve.

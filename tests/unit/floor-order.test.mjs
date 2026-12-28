@@ -150,3 +150,23 @@ test('相邻边和四面体按交替方向使用每一轮刚写回的节点', ()
     original.map(values => Float32Array.from(values))
   )
 })
+
+test('一只脚抬起也能经负权重压低另一只脚，分区界限与逐行投影一致', () => {
+  const s = patch()
+  s.kind.set([5, 6, 7, 8])
+  const c = s.rig.cPose
+  for (let i = 0; i < size; i++) c[3 * i + 1] = 0.002 + (i % 17) * 0.003
+  s.ground.prepare(c)
+  const solve = reference(s, c)
+  for (const sign of [-1, 1])
+    for (let i = 0; i < 4; i++) {
+      const x = s.goal.slice()
+      x[3 * i + 1] += sign * 0.15
+      const expected = x.slice()
+      for (let pass = 0; pass < 4; pass++) {
+        solve(expected)
+        s.ground.solve(x, s.goal, s.mass)
+        assert.deepEqual(x, expected)
+      }
+    }
+})

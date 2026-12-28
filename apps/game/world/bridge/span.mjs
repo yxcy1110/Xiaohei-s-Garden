@@ -982,7 +982,7 @@ export function span(parent, u) {
     m.castShadow = o.cast !== false
     m.receiveShadow = true
     group.add(m)
-    if (!mobile) return m
+    if (!mobile) return parcel(m)
     // A fallen leaf keeps the place where it lies in its colour.
     return slim(parcel(m), 'info', ...(o.green ? [] : ['tone']))
   }

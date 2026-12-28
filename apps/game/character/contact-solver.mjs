@@ -3,7 +3,7 @@
 // then use a small, bounded translation of the four lower legs before the
 // single subdivision pass. A planted pad stays rigid across a stair nose.
 import { Quaternion, Vector3 } from '#three/three.module.js'
-import { displacement, subdivide } from '#character/mesh/binding.mjs'
+import { subdivide } from '#character/mesh/binding.mjs'
 import { footprint, pawRegions } from '#character/rig/stance.mjs'
 import { hub } from '#game/movement/origin.mjs'
 import {
@@ -194,7 +194,7 @@ export class Support {
     const c = s.rig.cPose,
       ctrl = s.ctrl
     if (s.mix && (s.moving || s.active)) {
-      displacement(s.K, s.off, c, ctrl)
+      s.displace()
       if (s.mix < 1) for (let j = 0; j < c.length; j++) ctrl[j] = mix(c[j], ctrl[j], s.mix)
       if (s.detached) ctrl.set(c.subarray(3 * 3146, 3 * 3402), 3 * 3146)
     } else ctrl.set(c)

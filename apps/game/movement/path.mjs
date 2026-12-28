@@ -45,7 +45,48 @@ function clear(local, x, z, r) {
   }
   return true
 }
+// Keep both parts of the binary heap between searches. A better offer still
+// adds a second entry. Replacing an existing one would change tie order.
+class Frontier {
+  length = 0
+  nodes = []
+  scores = []
+  push(v, score) {
+    const { nodes, scores } = this
+    let i = this.length++
+    while (i > 0) {
+      const j = (i - 1) >> 1
+      if (scores[j] <= score) break
+      nodes[i] = nodes[j]
+      scores[i] = scores[j]
+      i = j
+    }
+    nodes[i] = v
+    scores[i] = score
+  }
+  pop() {
+    const { nodes, scores } = this
+    const v = nodes[0],
+      n = --this.length,
+      last = scores[n]
+    let i = 0
+    while (i * 2 + 1 < n) {
+      let j = i * 2 + 1
+      if (j + 1 < n && scores[j + 1] < scores[j]) j++
+      if (scores[j] >= last) break
+      nodes[i] = nodes[j]
+      scores[i] = scores[j]
+      i = j
+    }
+    nodes[i] = nodes[n]
+    scores[i] = last
+    return v
+  }
+}
 export class Trail {
+  #open
+  #closed
+  #obstruction = 1
   #plain
   #costs
   #parents
@@ -87,12 +128,19 @@ export class Trail {
     // where height depends on the hint. A clear probe still needs the
     // complete ground trace below.
     if (shortcut) {
-      for (let i = 1; i <= n; i += 4) {
-        const t = i / n
+      // When shortening a ray by one cell, try the last failed sample
+      // first. Swap it with sample one and still test both bridge lanes.
+      const first = this.#obstruction <= n ? this.#obstruction : 1
+      for (let j = 1; j <= n; j += 4) {
+        const i = j === 1 ? first : j === first ? 1 : j,
+          t = i / n
         if (loose && t * d < 1.12) continue
         const x = mix(a.x, b.x, t),
           z = mix(a.z, b.z, t)
-        if (!this.room(x, z, margin, -1, Infinity) && !this.room(x, z, margin, -1, -Infinity)) return false
+        if (!this.room(x, z, margin, -1, Infinity) && !this.room(x, z, margin, -1, -Infinity)) {
+          this.#obstruction = i
+          return false
+        }
       }
     }
     let last = a.y
@@ -283,55 +331,41 @@ export class Trail {
   }
   #walk(a, b, guide) {
     const target = b.key,
-      open = [],
-      g = (this.#costs ??= new Float64Array(count + stones.length)).fill(Infinity)
-    const push = (v, score) => {
-      let i = open.length
-      while (i > 0) {
-        const j = (i - 1) >> 1
-        if (open[j].score <= score) break
-        open[i] = open[j]
-        i = j
+      open = (this.#open ??= new Frontier()),
+      g = (this.#costs ??= new Float64Array(count + stones.length)).fill(Infinity),
+      prev = (this.#parents ??= new Int32Array(g.length)),
+      closed = (this.#closed ??= new Uint8Array(g.length)).fill(0)
+    open.length = 0
+    const offer = (v, n, hop) => {
+      const key = n.key
+      if (closed[key]) return
+      const score = g[v.key] + stepPrice(v, n, hop)
+      if (score < g[key]) {
+        g[key] = score
+        prev[key] = v.key
+        open.push(n, score + gap(n, b) * priorityWeight)
       }
-      open[i] = { v, score }
     }
-    const pop = () => {
-      const v = open[0].v,
-        tail = open.pop()
-      if (open.length) {
-        let i = 0
-        while (i * 2 + 1 < open.length) {
-          let j = i * 2 + 1
-          if (j + 1 < open.length && open[j + 1].score < open[j].score) j++
-          if (open[j].score >= tail.score) break
-          open[i] = open[j]
-          i = j
-        }
-        open[i] = tail
-      }
-      return v
-    }
-    const prev = (this.#parents ??= new Int32Array(g.length)),
-      closed = new Uint8Array(g.length)
     // Every other parent is written before its cell can enter this heap.
     prev[a.key] = -1
     g[a.key] = 0
-    push(a, 0)
+    open.push(a, 0)
     let visits = 0,
       prune,
       reduced = false,
       ambiguous
     while (open.length) {
-      const first = open[0],
-        v = pop(),
+      const first = open.scores[0],
+        v = open.pop(),
         i = v.key
       // A different heap shape can change which equal-cost parent wins.
       // When the tied group cannot be resolved independently, replay the old search.
       if (
         reduced &&
         !closed[i] &&
-        open[0]?.score === first.score &&
-        conflicts(this, open, closed, first, g, b, (ambiguous ??= new Set()))
+        open.length &&
+        open.scores[0] === first &&
+        conflicts(this, open, closed, v, g, b, (ambiguous ??= new Set()))
       )
         return this.#walk(a, b)
       if (i === target) {
@@ -352,22 +386,15 @@ export class Trail {
         reduced = true
         continue
       }
-      const next = (n, hop) => {
-        if (closed[n.key]) return
-        const score = g[i] + stepPrice(v, n, hop)
-        if (score < g[n.key]) {
-          g[n.key] = score
-          prev[n.key] = i
-          push(n, score + gap(n, b) * priorityWeight)
-        }
-      }
-      for (const n of this.adjacent(v)) next(n, false)
+      for (const n of this.adjacent(v)) offer(v, n, false)
       const hops = this.hops.get(i)
-      if (hops) for (const n of hops) next(n, true)
+      if (hops) for (const n of hops) offer(v, n, true)
     }
     // A reduced frontier alone never proves disconnection.
     if (reduced) return this.#walk(a, b)
+    // Exhaustion transfers this entire cut to search(), across future walks.
     this.outgoing = closed
+    this.#closed = null
     return []
   }
   find(x, z, u, v, fromLevel = Infinity, toLevel = Infinity) {
@@ -375,8 +402,10 @@ export class Trail {
     if (!movable(u, v)) [u, v] = bounded(u, v)
     const a = spot(x, z, center(x, z), fromLevel),
       b = spot(u, v, center(u, v), toLevel)
-    if (gap(a, b) < 0.11 && Math.abs(a.y - b.y) < 0.3) return []
-    if (this.line(a, b)) return [{ x: b.x, z: b.z, y: b.y }]
+    const distance = gap(a, b)
+    if (distance < 0.11 && Math.abs(a.y - b.y) < 0.3) return []
+    // A wall on a distant click can save dozens of height samples too.
+    if (this.line(a, b, undefined, false, distance > 8)) return [{ x: b.x, z: b.z, y: b.y }]
     if (a.stone >= 0 && a.stone === b.stone) return []
     const startStone =
       b.stone >= 0 && a.stone < 0 ? stones.findIndex(([cx, cz, r]) => dist(cx - x, cz - z) < r + 0.44) : -1

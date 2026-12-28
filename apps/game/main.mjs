@@ -97,13 +97,13 @@ try {
   const clock = new PresentationClock()
   // Only a handset leaves out refreshes. The steps of the kitten never notice.
   const pace = (w.pace = w.graphics.handset ? new Pace() : null)
-  const pausedView = pace && new PausedView(window)
+  const pausedView = new PausedView(window)
   let last = 0,
     frames = 0
   w.clearClock = () => {
     clock.reset(performance.now())
     pace?.reset()
-    pausedView?.wake()
+    pausedView.wake()
     w.graphics.rest()
   }
   function step(n = 1, axis = null) {
@@ -115,7 +115,7 @@ try {
     return kit.st
   }
   function draw(delta = 0, force = false, alpha = 1, reuse = false) {
-    if (force) pausedView?.wake()
+    if (force) pausedView.wake()
     if (!reuse) w.fx.update(w.freeze ? 0 : delta)
     w.sound.hear(delta)
     if (!reuse) w.draw(delta, force, alpha)
@@ -185,7 +185,7 @@ try {
     w.input.update(delta)
     w.finder.update(delta)
     const exact = w.freeze || w.paused || w.tape.paused || w.tape.seeking
-    const reuse = pausedView?.reuse(w, now, delta)
+    const reuse = pausedView.reuse(w, now, delta)
     draw(delta, false, exact ? 1 : clock.alpha, reuse)
     if (!reuse) {
       frames++
@@ -232,7 +232,7 @@ try {
   w.play = () => {
     if (w.running) return
     w.running = true
-    pausedView?.wake()
+    pausedView.wake()
     last = performance.now()
     clock.reset(last)
     requestAnimationFrame(animate)

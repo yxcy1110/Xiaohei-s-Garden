@@ -3,6 +3,7 @@ import test from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 import { feet, sample } from '#animation/motion.mjs'
 import { verify } from '#character/mesh/binding.mjs'
+import { makeVolumeKernel } from '#character/mesh/volume-kernel.mjs'
 import { pack } from '#character/playback/pose-frame.mjs'
 import { Rig } from '#character/rig/rig.mjs'
 import { Pipeline, poseInit } from '#game/character/pipeline.mjs'
@@ -83,4 +84,69 @@ test('预取和本地回退交替时，逐步顺序和完整姿势包仍与母�
   }
   assert.deepEqual([pipe.hits, pipe.misses], [3, 3])
   assert.equal(worker.art.plant.surfaces.filter(Boolean).length, 4)
+})
+
+test('只求姿势包时省去编辑把手，换耳形、转头和恢复编辑都保持逐位一致', () => {
+  const worker = new Rig(K, inverses)
+  const full = new Rig(K, inverses)
+  const clip = gameLibrary().站立
+  const p = sample(clip, clip.end * 0.37)
+  p['earL.flop'] = 50
+  for (const key of [
+    'head.nod',
+    'head.turn',
+    'earL.fold',
+    'earL.tilt',
+    'earL.turn',
+    'earL.flop',
+    'earL.stand',
+    'earL.bulk',
+    'earL.sweep',
+    'earR.tilt',
+    'head.cant'
+  ]) {
+    p[key] += key.endsWith('stand') ? 0.01 : 1
+    // Force a different preceding shape on the reference rig alone.
+    full.pose({ ...p, 'earL.fold': p['earL.fold'] + 2, 'earR.fold': p['earR.fold'] + 2 })
+    const expected = pack(full.pose(p))
+    const packet = pack(worker.pose(p, { packetOnly: true }))
+    assert.equal(worker.handles, null)
+    assert.ok(Buffer.from(packet.buffer).equals(Buffer.from(expected.buffer)), key)
+  }
+  p['tail.unit'] = 0
+  const packet = pack(worker.pose(p, { packetOnly: true }))
+  assert.ok(Buffer.from(packet.buffer).equals(Buffer.from(pack(full.pose(p)).buffer)))
+  assert.deepEqual(worker.pose(p).handles, full.handles)
+})
+
+test('精简姿势线程的肩肘摆动、后腿支撑和尾链与动作室逐位一致', () => {
+  const full = new Rig(K, inverses)
+  const library = gameLibrary()
+  const poses = {
+    连环拍: [13, 15.8, 17, 30, 32.8, 34, 49],
+    讨抱: [69],
+    捉虫: [36, 59],
+    伏猎: [23, 33, 40],
+    洗脸: [24, 57],
+    晒肚皮: [36, 51],
+    追尾巴: [59]
+  }
+  for (const accelerated of [false, true]) {
+    const worker = new Rig(structuredClone(poseInit(full)).K, inverses)
+    if (accelerated) {
+      worker.attach(makeVolumeKernel(worker.tets, worker.vol0, worker.xPose.length, worker))
+      assert.ok(worker.art.body)
+    }
+    for (const [id, frames] of Object.entries(poses)) {
+      for (const frame of frames) {
+        const p = sample(library[id], frame)
+        const expected = pack(full.pose(p))
+        const actual = pack(worker.pose(p, { packetOnly: true }))
+        assert.equal(worker.handles, null)
+        equalArray(actual, expected, id + ' ' + frame + (accelerated ? ' 加速' : ' 普通'))
+      }
+    }
+    const p = sample(library.讨抱, 69)
+    assert.deepEqual(worker.pose(p).handles, full.pose(p).handles)
+  }
 })

@@ -25,7 +25,7 @@ const gap = 0.017,
   cell = 8
 const clamp = t => (t < 0 ? 0 : t > 1 ? 1 : t)
 const hash = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 32767
-const fresh = () => [1e4, 1e4, 1e4, -1e4, -1e4, -1e4]
+const fresh = () => new Float64Array([1e4, 1e4, 1e4, -1e4, -1e4, -1e4])
 function overlap(s, a, t, b, p = gap) {
   return (
     s[a] < t[b + 3] + p &&
@@ -49,23 +49,56 @@ function addBox(s, a, x, y, z) {
 // order at both ends separates their linear interpolants throughout.
 // Keep borderline pairs for the full solver, including round-off in
 // the weighted differences used by check().
+function dot(p, a, x, y, z) {
+  return p[a] * x + p[a + 1] * y + p[a + 2] * z
+}
+function across(p, a, b, c, d, e, f, x, y, z, pad) {
+  const low = Math.min(dot(p, a, x, y, z), dot(p, b, x, y, z), dot(p, c, x, y, z))
+  const high = Math.max(dot(p, d, x, y, z), dot(p, e, x, y, z), dot(p, f, x, y, z))
+  return low - high > pad
+}
 function separated(p, old, a, b, c, d, e, f) {
   const margin = gap + 1e-9
-  for (let k = 0; k < 3; k++, a++, b++, c++, d++, e++, f++) {
+  for (let k = 0; k < 3; k++) {
     if (
-      Math.min(p[a], p[b], p[c]) > Math.max(p[d], p[e], p[f]) + margin &&
-      Math.min(old[a], old[b], old[c]) > Math.max(old[d], old[e], old[f]) + margin
+      Math.min(p[a + k], p[b + k], p[c + k]) > Math.max(p[d + k], p[e + k], p[f + k]) + margin &&
+      Math.min(old[a + k], old[b + k], old[c + k]) > Math.max(old[d + k], old[e + k], old[f + k]) + margin
     )
       return true
     if (
-      Math.min(p[d], p[e], p[f]) > Math.max(p[a], p[b], p[c]) + margin &&
-      Math.min(old[d], old[e], old[f]) > Math.max(old[a], old[b], old[c]) + margin
+      Math.min(p[d + k], p[e + k], p[f + k]) > Math.max(p[a + k], p[b + k], p[c + k]) + margin &&
+      Math.min(old[d + k], old[e + k], old[f + k]) > Math.max(old[a + k], old[b + k], old[c + k]) + margin
     )
       return true
   }
-  return false
+  // Often a paw and the belly are only separated diagonally. Project
+  // onto the line joining the current triangle centres. The same axis
+  // must separate both endpoints, with the gap scaled by its length.
+  const x = p[a] - p[d] + p[b] - p[e] + p[c] - p[f],
+    y = p[a + 1] - p[d + 1] + p[b + 1] - p[e + 1] + p[c + 1] - p[f + 1],
+    z = p[a + 2] - p[d + 2] + p[b + 2] - p[e + 2] + p[c + 2] - p[f + 2]
+  const pad = margin * Math.sqrt(x * x + y * y + z * z)
+  return across(p, a, b, c, d, e, f, x, y, z, pad) && across(old, a, b, c, d, e, f, x, y, z, pad)
+}
+// Invert the immutable 24-node stencil once. A floor or self-contact
+// projection between solve() and finish() usually moves just a few nodes.
+function readback(s, members) {
+  const first = new Uint32Array(s.n + 1),
+    rows = new Uint16Array(members.length * 24)
+  for (const i of members) for (let j = 24 * i; j < 24 * i + 24; j++) first[s.ids[j] + 1]++
+  for (let j = 1; j <= s.n; j++) first[j] += first[j - 1]
+  const next = first.slice()
+  for (const i of members) for (let j = 24 * i; j < 24 * i + 24; j++) rows[next[s.ids[j]]++] = i
+  // Group adjacent control indices for the dense kernel (five runs in this mesh).
+  const ranges = []
+  for (const i of members.slice().sort()) {
+    if (ranges.at(-1) === i) ranges[ranges.length - 1]++
+    else ranges.push(i, i + 1)
+  }
+  return { ranges, first, rows, dirty: new Uint8Array(s.nc), base: s.rig.cPose.slice(), valid: false }
 }
 export class SelfContact {
+  #generation = 0
   constructor(s) {
     this.s = s
     const K = s.K,
@@ -91,18 +124,22 @@ export class SelfContact {
     this.t = Uint16Array.from(tri)
     for (const x of regions) x.list = Uint16Array.from(x.list)
     this.members = Uint16Array.from(include)
+    this.readback = readback(s, this.members)
     this.r = regions
     this.p = new Float64Array(3 * s.nc)
     this.old = this.p.slice()
     this.delta = new Float64Array(3 * s.n)
     this.rest = Float64Array.from(K.controls.flat())
+    this.seams = new Float64Array(8192)
     this.box = new Float64Array(2 * tri.length)
     this.mark = new Int32Array(s.n)
     this.coeff = new Float64Array(s.n)
     this.ids = new Uint16Array(96)
+    // A head packs a positive generation and a 16-bit link. Chains
+    // still hold at most 32000 entries with -1 for the end.
     this.head = new Int32Array(32768)
     this.nodes = new Uint16Array(32000)
-    this.next = new Int32Array(32000)
+    this.next = new Int16Array(32000)
     this.seen = new Uint32Array(tri.length / 3)
     this.serial = 0
     this.ticket = 0
@@ -121,37 +158,81 @@ export class SelfContact {
     // A legacy checkpoint can restore older counters after the seek.
     this.mark.fill(0)
     this.seen.fill(0)
+    this.readback.valid = false
     this.ready = false
     this.move = 0
   }
-  read() {
+  read(finish = false) {
     const { p, old, members, s } = this,
       { p: x, goal: g, ids, weights } = s,
       base = s.rig.cPose
-    // Many rows share each node. Rebuild the double-precision differences
-    // on every read, including the final pass after contact corrections.
-    const delta = this.delta
-    for (let i = 0; i < x.length; i++) delta[i] = x[i] - g[i]
+    const { readback, delta } = this,
+      { first, rows, dirty, base: previous } = readback,
+      reuse = finish && readback.valid
+    // Only a read followed by finish() can reuse controls. Compare exact
+    // doubles (including signed zero), then sum every affected row afresh.
+    if (reuse) {
+      for (let i = 0, node = 0; i < x.length; i += 3, node++) {
+        const dx = x[i] - g[i],
+          dy = x[i + 1] - g[i + 1],
+          dz = x[i + 2] - g[i + 2]
+        if (Object.is(dx, delta[i]) && Object.is(dy, delta[i + 1]) && Object.is(dz, delta[i + 2])) continue
+        delta[i] = dx
+        delta[i + 1] = dy
+        delta[i + 2] = dz
+        for (let j = first[node]; j < first[node + 1]; j++) dirty[rows[j]] = 1
+      }
+    } else {
+      for (let i = 0; i < x.length; i++) delta[i] = x[i] - g[i]
+    }
+    readback.valid = !finish
+    if (!finish) {
+      previous.set(base)
+      dirty.fill(0)
+    }
+    const mask = s.detached?.mask
+    // A full sweep uses the same precision and signed weights as skinning.
+    // Keep the sparse finish pass and its masked controls on the plain loop.
+    const sampled = !reuse && s.binding?.sample(delta, base, readback.ranges)
     let shift = 0
     for (let k = 0; k < members.length; k++) {
       const i = members[k],
         j = 3 * i
-      if (s.detached?.mask[i]) continue
+      if (mask && mask[i]) {
+        dirty[i] = 1
+        continue
+      }
       let a = base[j],
         b = base[j + 1],
         c = base[j + 2]
-      for (let l = i * 24, n = l + 24; l < n; l++) {
-        const t = 3 * ids[l],
-          w = weights[l]
-        a += w * delta[t]
-        b += w * delta[t + 1]
-        c += w * delta[t + 2]
+      if (
+        reuse &&
+        !dirty[i] &&
+        Object.is(a, previous[j]) &&
+        Object.is(b, previous[j + 1]) &&
+        Object.is(c, previous[j + 2])
+      ) {
+        a = p[j]
+        b = p[j + 1]
+        c = p[j + 2]
+      } else if (sampled) {
+        p[j] = a = sampled[j]
+        p[j + 1] = b = sampled[j + 1]
+        p[j + 2] = c = sampled[j + 2]
+      } else {
+        for (let l = i * 24, n = l + 24; l < n; l++) {
+          const t = 3 * ids[l],
+            w = weights[l]
+          a += w * delta[t]
+          b += w * delta[t + 1]
+          c += w * delta[t + 2]
+        }
+        p[j] = a
+        p[j + 1] = b
+        p[j + 2] = c
       }
       if (this.ready)
         shift = Math.max(shift, Math.abs(old[j] - a), Math.abs(old[j + 1] - b), Math.abs(old[j + 2] - c))
-      p[j] = a
-      p[j + 1] = b
-      p[j + 2] = c
     }
     this.move = shift
     if (!this.ready || shift > 0.28) {
@@ -160,7 +241,7 @@ export class SelfContact {
     }
   }
   finish() {
-    this.read()
+    this.read(true)
     this.old.set(this.p)
     this.steps++
   }
@@ -204,11 +285,17 @@ export class SelfContact {
     this.boxes(rb)
     const { head, nodes, next, box: b, seen } = this
     this.which = which
-    head.fill(-1)
+    // Start an empty grid without clearing all 32768 buckets per pair.
+    if (this.#generation === 0x7fff) {
+      head.fill(0)
+      this.#generation = 0
+    }
+    const stamp = ++this.#generation << 16
     let n = 0,
       total = 0
-    for (const i of rb.tri) {
-      const u = 6 * i,
+    for (let k = 0; k < rb.tri.length; k++) {
+      const i = rb.tri[k],
+        u = 6 * i,
         x0 = Math.floor(b[u] * cell),
         y0 = Math.floor(b[u + 1] * cell),
         z0 = Math.floor(b[u + 2] * cell),
@@ -230,35 +317,65 @@ export class SelfContact {
           for (let z = z0; z <= z1; z++) {
             const a = hash(x, y, z)
             nodes[n] = i
-            next[n] = head[a]
-            head[a] = n++
+            next[n] = head[a] >= stamp ? head[a] & 0xffff : -1
+            head[a] = stamp | n++
           }
     }
     // Reserve once per region, outside the hot triangle loop.
-    this.ticket = reserveMarks(seen, this.ticket, ra.tri.length)
-    for (const i of ra.tri) {
-      const u = 6 * i,
-        tick = ++this.ticket
+    let ticket = reserveMarks(seen, this.ticket, ra.tri.length)
+    this.ticket = ticket + ra.tri.length
+    if (!n) return
+    for (let k = 0; k < ra.tri.length; k++) {
+      const i = ra.tri[k],
+        u = 6 * i,
+        tick = ++ticket
       // The region encloses all its triangles at both ends of the sweep.
       // Apply the same gap before walking the grid for this query.
       if (!overlap(b, u, rb.box, 0)) continue
-      const x1 = Math.floor((b[u + 3] + gap) * cell),
-        y1 = Math.floor((b[u + 4] + gap) * cell),
-        z1 = Math.floor((b[u + 5] + gap) * cell)
-      for (let x = Math.floor((b[u] - gap) * cell); x <= x1; x++)
-        for (let y = Math.floor((b[u + 1] - gap) * cell); y <= y1; y++)
-          for (let z = Math.floor((b[u + 2] - gap) * cell); z <= z1; z++) {
-            for (let l = head[hash(x, y, z)]; l !== -1; l = next[l]) {
+      // Keep the fixed half of overlap() in registers while walking the
+      // bucket. The six comparisons are independent, with a strict gap.
+      const x0 = b[u],
+        y0 = b[u + 1],
+        z0 = b[u + 2],
+        x1 = b[u + 3] + gap,
+        y1 = b[u + 4] + gap,
+        z1 = b[u + 5] + gap
+      const left = Math.floor((x0 - gap) * cell),
+        right = Math.floor(x1 * cell),
+        down = Math.floor((y0 - gap) * cell),
+        up = Math.floor(y1 * cell),
+        back = Math.floor((z0 - gap) * cell),
+        front = Math.floor(z1 * cell)
+      for (let x = left; x <= right; x++)
+        for (let y = down; y <= up; y++)
+          for (let z = back; z <= front; z++) {
+            const start = head[hash(x, y, z)]
+            if (start < stamp) continue
+            for (let l = start & 0xffff; l !== -1; l = next[l]) {
               const j = nodes[l]
               if (seen[j] === tick) continue
               seen[j] = tick
-              if (overlap(b, u, b, 6 * j)) this.pair(i * 3, j * 3)
+              const v = 6 * j
+              if (
+                (x0 < b[v + 3] + gap) &
+                (x1 > b[v]) &
+                (y0 < b[v + 4] + gap) &
+                (y1 > b[v + 1]) &
+                (z0 < b[v + 5] + gap) &
+                (z1 > b[v + 2])
+              )
+                this.pair(i * 3, j * 3)
             }
           }
     }
   }
   pair(i, j) {
     const { t, rest: r } = this
+    // Only cache rejected pairs, with the entire key to disambiguate
+    // collisions. The rest mesh never changes during the simulation.
+    const key = i * t.length + j + 1,
+      slot = key & (this.seams.length - 1)
+    if (this.seams[slot] === key) return
     // Exclude shared topology, attachment seams and their immediate neighbours.
     for (let a = i; a < i + 3; a++)
       for (let b = j; b < j + 3; b++) {
@@ -267,7 +384,10 @@ export class SelfContact {
           x = r[u] - r[v],
           y = r[u + 1] - r[v + 1],
           z = r[u + 2] - r[v + 2]
-        if (x * x + y * y + z * z < 0.0121) return
+        if (x * x + y * y + z * z < 0.0121) {
+          this.seams[slot] = key
+          return
+        }
       }
     const a = t[i],
       b = t[i + 1],

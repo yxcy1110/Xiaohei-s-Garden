@@ -114,3 +114,32 @@ test('各动作间复用映射点与独立重建一致，脚掌和尾柄互不�
       }
   }
 })
+
+test('足垫批量变换和分组落足与逐点解算逐位一致', () => {
+  for (const name of ['站立', '行走', '疾跑', '游泳', '喝水', '坐姿']) {
+    const clip = loadClip('game', name)
+    r.pose(sample(clip, clip.end * 0.37))
+    const { art, states } = r
+    for (const [i, l] of states.entries())
+      assert.deepEqual(art.pads[i], art.map(l.center.clone(), l.sole), name)
+    const { plant } = art
+    for (const [info, groups, source] of [
+      [r.controlInfo, plant.cage, r.cPose],
+      [r.nodeInfo, plant.nodes, r.xPose]
+    ]) {
+      const expected = source.slice(),
+        result = source.slice()
+      for (let i = 0; i < info.length; i++) {
+        const { plant: w, leg } = info[i],
+          j = 3 * i
+        if (!w) continue
+        const d = plant.move[leg]
+        expected[j] += w * d.x
+        expected[j + 1] = Math.max(0, expected[j + 1] + w * d.y)
+        expected[j + 2] += w * d.z
+      }
+      plant.shift(result, groups)
+      assert.ok(Buffer.from(result.buffer).equals(Buffer.from(expected.buffer)), name)
+    }
+  }
+})

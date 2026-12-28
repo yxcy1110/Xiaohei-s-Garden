@@ -255,6 +255,11 @@ const head =
   return seen;
  }`
 const main = `
+ // The moon and lantern in nightfall.mjs use the same undamped ripples,
+ // weather and sun shadow even when a plate of ice stills the water.
+ vec3 pondFine;
+ vec2 pondAcross;
+ float pondShadow,pondCloud,pondGust;
  void main(){
   vec2 p=pos.xz;
   float t=airDrift.z,px=max(length(dFdx(p)),length(dFdy(p))),detail=px/max(.5,renderBudget.x);
@@ -274,19 +279,28 @@ const main = `
   vec3 middle=(w0*swell(turnB,run0-wind*.34,11.3)+w1*swell(turnB,run1-wind*.34,11.3))*even;
   vec3 across=swell(turnC,p-wind*.35+vec2(.85,-.40)*t,17.);
   vec3 fine=swell(turnA,p-wind*1.7+vec2(-.3,.36)*t,4.3);
+  pondFine=fine;pondAcross=across.xy;
+  pondShadow=shadow;pondCloud=cloud;pondGust=gust;
   float lively=.34+.66*smoothstep(.25,1.35,gust);
   vec2 S=longer.xy*.92+across.xy*.62+middle.xy*(.35+.55*lively);
   vec2 slope=(S*.105+fine.xy*.040)*(.42+.72*lively);
   // Everything the kitten, the koi and the falls set in motion.
-  vec3 w=waveAt(p);
-  const float e=.29; // half a cell each way, so rings stay round
-  float west=waveAt(p-vec2(e,0.)).r,east=waveAt(p+vec2(e,0.)).r,north=waveAt(p-vec2(0.,e)).r,south=waveAt(p+vec2(0.,e)).r;
-  vec2 made=vec2(east-west,south-north)/(2.*e);
-  float cup=(4.*w.r-east-west-north-south)/(e*e); // a crest is a lens
+  // Outside the wave window even the nearest tap has already faded to
+  // zero. Include the half-cell offset so the last ripples are unchanged.
+  const float e=.29;
+  vec2 off=abs(p-focusAt.xz),made=vec2(0.);
+  vec3 w=vec3(0.);
+  float cup=0.;
+  if(max(off.x,off.y)<waveEdge*${K.toFixed(6)}+e){
+   w=waveAt(p);
+   float west=waveAt(p-vec2(e,0.)).r,east=waveAt(p+vec2(e,0.)).r,north=waveAt(p-vec2(0.,e)).r,south=waveAt(p+vec2(0.,e)).r;
+   made=vec2(east-west,south-north)/(2.*e);
+   cup=(4.*w.r-east-west-north-south)/(e*e);
+  }
   slope+=made*2.9;
   // Rain opens small rings, each cell in its own time.
   float rings=0.;vec2 ringed=vec2(0.);
-  if(rain>.02){
+  if(rain>.02&&detail<.42){
    for(int i=0;i<2;i++){
     vec2 g=p/(1.45+.8*float(i))+float(i)*17.3,id=floor(g);
     float h=hash2d(id),q=t*(1.05+.3*h)+h*9.,life=fract(q);
@@ -498,6 +512,53 @@ function sheetGeometry(s = clamp(0.61 * K * wavePitch, 0.19, 0.42)) {
   g.computeBoundingSphere()
   return g
 }
+// One draw, in the original order. Trim whole runs of quads before and
+// after those the lens can see. The full index stays available for picking.
+function windowOnWater(sheet) {
+  const g = sheet.geometry,
+    index = g.index.array,
+    points = g.attributes.position,
+    span = 256 * 6,
+    strips = [],
+    p = new T.Vector3(),
+    view = new T.Matrix4(),
+    last = new T.Matrix4(),
+    frustum = new T.Frustum()
+  for (let i = 0; i < index.length; i += span) {
+    const box = new T.Box3()
+    for (let j = i; j < Math.min(index.length, i + span); j += 6) {
+      // Opposite corners of each quad in sheetGeometry.
+      box.expandByPoint(p.fromBufferAttribute(points, index[j]))
+      box.expandByPoint(p.fromBufferAttribute(points, index[j + 2]))
+    }
+    // Worst decoded wave height, even for K=4.6, plus the wind and
+    // a little slack: 129*4.6/715*1.34 + .028*1.75 + .005 < 1.2.
+    box.expandByVector(p.set(0.01, 1.2, 0.01))
+    strips.push(box)
+  }
+  let first = 0,
+    end = index.length
+  // The reflection and the surface usually share this check. The latter
+  // must also work on its own when reflections are turned off.
+  function inView(camera) {
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    if (view.equals(last)) return end > first
+    frustum.setFromProjectionMatrix(last.copy(view))
+    let a = 0,
+      b = strips.length
+    while (a < b && !frustum.intersectsBox(strips[a])) a++
+    while (b > a && !frustum.intersectsBox(strips[b - 1])) b--
+    first = Math.min(index.length, a * span)
+    end = Math.min(index.length, b * span)
+    return end > first
+  }
+  sheet.onBeforeRender = (renderer, scene, camera) => {
+    inView(camera)
+    g.setDrawRange(first, end - first)
+  }
+  sheet.onAfterRender = () => g.setDrawRange(0, Infinity)
+  return inView
+}
 // The mirrored camera uses the water plane as its oblique near plane.
 function reflection() {
   const rt = new T.WebGLRenderTarget(720, 420, { depthBuffer: true })
@@ -544,13 +605,11 @@ function reflection() {
     try {
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(rt)
-      renderer.clear()
+      if (!renderer.autoClear) renderer.clear()
       renderer.render(scene, cam)
       // Nobody reads this depth. Told so, a tiled GPU does not write it out.
-      if (mobile) {
-        const gl = renderer.getContext()
-        gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT])
-      }
+      const gl = renderer.getContext()
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT])
     } finally {
       renderer.setRenderTarget(target)
       renderer.shadowMap.autoUpdate = auto
@@ -592,6 +651,7 @@ export function waters(scene, u) {
   skin.position.y = -0.03
   skin.renderOrder = 40
   sheet.add(skin)
+  const inView = !mobile && windowOnWater(sheet)
   let calls = 0
   function update(renderer, camera, quality, skip = []) {
     const x = u.focusAt.value.x,
@@ -605,7 +665,8 @@ export function waters(scene, u) {
       smooth(water + 0.034, water + 0.35, camera.position.y)
     const reflection = u.renderBudget.value.w
     weight.value *= reflection
-    if (!weight.value || quality < 0.48) {
+    // Nothing samples the reflection if the whole surface misses the lens.
+    if (!weight.value || quality < 0.48 || (inView && !inView(camera))) {
       weight.value = 0
       // Reflections turned off hold no memory on a phone. Three makes the
       // target again when they come back.

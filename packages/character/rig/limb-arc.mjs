@@ -22,6 +22,20 @@ function turn(s) {
     (s < k ? (s * s) / (2 * k) : s > L - k ? L - k - ((L - s) * (L - s)) / (2 * k) : s - k * 0.5) / (L - k)
   )
 }
+// Both samples of the integrator have fixed material coordinates. In
+// particular, form the midpoint by adding half a step after rounding s.
+const basis = f => Float64Array.from({ length: N + 1 }, (_, i) => f(i * step))
+const bendAt = basis(turn),
+  halfway = basis(s => turn(s + step * 0.5))
+const arcAt = basis(s => fade(s, 0, 0.46)),
+  arcMid = basis(s => fade(s + step * 0.5, 0, 0.46))
+const hookAt = basis(s => fade(s, 0.21, 0.54)),
+  hookMid = basis(s => fade(s + step * 0.5, 0.21, 0.54))
+const liftAt = basis(s => fade(s, 0.04, 0.52)),
+  supportAt = basis(s => fade(s, 0.05, 0.31)),
+  lengthAt = basis(s => fade(s, 0.04, 0.28)),
+  sleeveAt = basis(s => 0.08 + 0.92 * fade(s, 0.3, 0.54))
+
 // Angular offsets on the scapula, upper limb, forearm/shin and paw. The
 // centres of the transitions lie at the shoulder/hip, elbow/knee and
 // wrist/hock. Sample both rings and integration midpoints in bind space.
@@ -149,8 +163,6 @@ export function bend(t, p, leg) {
   t.tight = fade(Math.abs(angle), 29, 85)
   t.socket = 0.065 + 0.061 * forward
   angle *= rad
-  const profile = s => even * turn(s) + (1 - even) * fade(s, 0, 0.46)
-  const arc = s => angle * profile(s) + hook * rad * fade(s, 0.21, 0.54)
   const toe = roll + 0.272 * reach
   const extra = j =>
     blade + (upper - blade) * shoulder[j] + (lower - upper) * elbow[j] + (toe - lower) * wrist[j]
@@ -163,25 +175,27 @@ export function bend(t, p, leg) {
     const s = i * step,
       // The broad shoulder sleeve takes up the bend without twisting its
       // inner edge. The pad follows the full joint rotation.
-      theta = arc(s) + extra(i * 2) * (0.08 + 0.92 * fade(s, 0.3, 0.54))
-    t.h[i] = s - h + liftHeight * fade(s, 0.04, 0.52)
+      theta =
+        angle * (even * bendAt[i] + (1 - even) * arcAt[i]) +
+        hook * rad * hookAt[i] +
+        extra(i * 2) * sleeveAt[i]
+    t.h[i] = s - h + liftHeight * liftAt[i]
     t.d[i] = d
-    const support = fade(s, 0.05, 0.31) * (1 - even) + even
+    const support = supportAt[i] * (1 - even) + even
     t.sn[i] = Math.sin(theta) * support
     t.cs[i] = (Math.cos(theta) - 1) * support
-    const mid = s + step * 0.5,
-      joint = extra(i * 2 + 1),
-      q = arc(mid) + joint
-    const len = step * (1 + length * 0.013 * fade(s, 0.04, 0.28))
+    const joint = extra(i * 2 + 1),
+      q = angle * (even * halfway[i] + (1 - even) * arcMid[i]) + hook * rad * hookMid[i] + joint
+    const len = step * (1 + length * 0.013 * lengthAt[i])
     h += len * Math.cos(q)
     d += len * Math.sin(q)
     // Compare against the same articulated leg without hock redistribution.
     // The height correction must vanish as the hock blend reaches zero.
-    if (hind) base += len * Math.cos(angle * fade(mid, 0, 0.46) + hook * rad * fade(mid, 0.21, 0.54) + joint)
+    if (hind) base += len * Math.cos(angle * arcMid[i] + hook * rad * hookMid[i] + joint)
   }
   if (hind) {
     const restore = 0.2 * (h - base + t.shift * Math.sin(angle))
-    for (let i = 0; i <= N; i++) t.h[i] += restore * fade(i * step, 0.04, 0.52)
+    for (let i = 0; i <= N; i++) t.h[i] += restore * liftAt[i]
   }
 }
 // Rest weights of the points that follow one paw. Column order is shared with

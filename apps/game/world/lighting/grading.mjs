@@ -1,5 +1,6 @@
 // The world and the kitten share one linear-light colour buffer. Keep
 // the controls and text in the DOM; no palette or outlines touch the HUD.
+import { headDepth, softLens, soften } from './depth-of-field.mjs'
 import { brushes } from './brush.mjs'
 import { gateAlpha } from '#game/life/gate.mjs'
 import { warmup } from './warmup.mjs'
@@ -14,7 +15,7 @@ const vertexShader = `
 // Colour, depth and fog are pictures of the screen without smaller levels.
 // Name level 0 on every read: the loops and branches below have no defined
 // derivatives, and drivers warn about them or each guess in their own way.
-const compose = (strokes, gather) => `
+const compose = (strokes, gather, lens = false) => `
  uniform sampler2D colour,depth;
  uniform vec2 pixel,planes;
  uniform vec4 viewZ;
@@ -42,6 +43,7 @@ const compose = (strokes, gather) => `
   return (floor(v)+smoothstep(.5-feather,.5+feather,fract(v)))/n;
  }
 ${strokes}${mistOverGLSL}
+ ${lens ? softLens : ''}
  void main(){
   bool book=style>3.5,art=style>.5&&!book,ink=style>1.5&&style<2.5,wash=style>2.5&&!book;
   vec2 p=tex,canvas=gl_FragCoord.xy;
@@ -68,13 +70,24 @@ ${strokes}${mistOverGLSL}
   vec4 rim=vec4(0.),cavity=vec4(0.);
   float pitch=max(.002,viewPitch*(viewZ.w-z*viewZ.z));
   float reach=clamp(1.823/pitch,3.,17.);
-  float fine=clamp(.557/pitch,1.31,5.96);${gather}
+  float fine=clamp(.557/pitch,1.31,5.96);
+  ${lens ? soften + '\n  if(blur<1.){' : ''}${gather}
+  ${
+    lens
+      ? ` }
+  if(blur>0.&&!book){
+   c=mix(c,soft,blur);
+   light=lum(c);avg=mix(avg,soft*count,blur);
+   ao*=1.-blur;edge*=1.-blur;hard*=1.-blur;glare*=1.-blur;
+  }`
+      : ''
+  }
   float shade=1.-smoothstep(.07,.58,light);
   if(coverage<.0001){
    c=vec3(0.);
   }else if(book){
-   c=gouache(p,c,derivative,spread,edge,ao,grain,fibres,stroke);
-   c+=glare*.034;
+   ${lens ? 'if(blur<1.)' : ''}c=gouache(p,c,derivative,spread,edge,ao,grain,fibres,stroke)+glare*.034;
+   ${lens ? 'if(blur>0.)c=mix(c,pigmentLayer(soft,soft,paperTone(soft),0.,0.,0.,grain,fibres),blur);' : ''}
   }else if(!art){
    c*=1.-.536*ao;
    c+=glare*.029;
@@ -167,8 +180,8 @@ const gather = `
     avg+=w*neighbour;count+=w;
    }
   }`
-export const pageShader = hand =>
-  hand ? compose(handStrokes(brushes), handGather) : compose(brushes, gather)
+export const pageShader = (hand, lens = false) =>
+  hand ? compose(brushes(handStrokes), handGather) : compose(brushes(), gather, lens)
 const fragmentShader = pageShader(mobile)
 export function grading(renderer, camera) {
   const scene = new T.Scene(),
@@ -208,6 +221,18 @@ export function grading(renderer, camera) {
     depthWrite: false,
     depthTest: false
   })
+  // Both programs share the scene targets and all grading controls. The
+  // normal page has no lens branch, even in an inexpensive handset profile.
+  const lens =
+    !mobile &&
+    new T.ShaderMaterial({
+      defines: mat.defines,
+      vertexShader,
+      fragmentShader: pageShader(false, true),
+      uniforms: { ...uniforms, focalDepth: { value: 0 } },
+      depthWrite: false,
+      depthTest: false
+    })
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
   const plane = new T.Mesh(geo, mat)
@@ -236,11 +261,22 @@ export function grading(renderer, camera) {
   render.prepare = async (source, onProgress) => {
     await render.enqueue(source, true, onProgress)
     renderer.compile(scene, ortho)
+    if (lens) {
+      plane.material = lens
+      renderer.compile(scene, ortho)
+      plane.material = mat
+    }
     renderer.getContext().flush()
     await warm.settle(f => onProgress?.((2 + f) / 3))
   }
   return render
-  function render(source, style, air, quality, transparent = false) {
+  function render(source, style, air, quality, transparent = false, head = null) {
+    const focus = lens && head && headDepth(camera, head)
+    plane.material = mat
+    if (focus > camera.near && camera.projectionMatrix.elements[11] < 0) {
+      lens.uniforms.focalDepth.value = focus
+      plane.material = lens
+    }
     const pe = camera.projectionMatrix.elements
     uniforms.viewZ.value.set(pe[10], pe[14], pe[11], pe[15])
     uniforms.planes.value.set(camera.near, camera.far)

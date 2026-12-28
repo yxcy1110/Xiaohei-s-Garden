@@ -1,6 +1,7 @@
 // The four bottom bands are evaluated through the original signed
 // stencils. We solve five translations: a common support height and four
 // limited pad displacements. The rendered mesh is subdivided only once.
+import { makePadKernel } from './pad-kernel.mjs'
 import { TailUnit } from '#character/rig/tail-chain.mjs'
 import { Matrix4 } from '#three/three.module.js'
 import {
@@ -266,6 +267,7 @@ export class PadContact {
     this.o = o
     this.u = u
     this.a = a
+    this.sampler = makePadKernel(this, 3 * K.controls.length)
     this.m = new Matrix4()
     this.need = new Float64Array(5)
     this.low = new Float64Array(5)
@@ -468,15 +470,20 @@ export class PadContact {
     // The least a tilt can add to the height of any point of the box.
     const tilt = Math.min(box.x0 * e[1], box.x1 * e[1]) + Math.min(box.z0 * e[9], box.z1 * e[9]),
       steep = 1 / e[5]
-    for (let i = 0; i < kind.length; i++) {
-      if (pts[first[i] + 1] > cap + 0.24) continue
-      const from = o[i],
-        to = o[i + 1]
+
+    const sampler = this.sampler
+    const last = sampler ? sampler.sample(pts, cap) : kind.length
+    for (let slot = 0; slot < last; slot++) {
+      const i = sampler ? sampler.rows[slot] : slot
       let x = 0,
         y = 0,
         z = 0
-      for (let j = from; j < to; j++) y += a[j] * pts[3 * u[j] + 1]
-      if (y > cap) continue
+      if (sampler) y = sampler.points[3 * slot + 1]
+      else {
+        if (pts[first[i] + 1] > cap + 0.24) continue
+        for (let j = o[i]; j < o[i + 1]; j++) y += a[j] * pts[3 * u[j] + 1]
+        if (y > cap) continue
+      }
       const leg = kind[i]
       if (y < bottom[leg]) bottom[leg] = y
       // Neither the deepest point of its part nor a probe.
@@ -486,11 +493,16 @@ export class PadContact {
         most <= (leg === 4 ? (edge ? -0.2 : Infinity) : stance[leg] > 64 ? -0.38 : Infinity)
       )
         continue
-      for (let j = from; j < to; j++) {
-        const k = 3 * u[j],
-          w = a[j]
-        x += w * pts[k]
-        z += w * pts[k + 2]
+      if (sampler) {
+        x = sampler.points[3 * slot]
+        z = sampler.points[3 * slot + 2]
+      } else {
+        for (let j = o[i]; j < o[i + 1]; j++) {
+          const k = 3 * u[j],
+            w = a[j]
+          x += w * pts[k]
+          z += w * pts[k + 2]
+        }
       }
       x -= g.ox
       z += hub - g.oz
@@ -730,7 +742,8 @@ export class PadContact {
         x <= box.x1 &&
         z >= box.z0 &&
         z <= box.z1 &&
-        g.o.y + x * e[1] + y * e[5] + z * e[9] >= tread
+        // On open ground the plane bound alone clears this point.
+        (tread === -Infinity || g.o.y + x * e[1] + y * e[5] + z * e[9] >= tread)
       )
         continue
       const X = cx + x * e[0] + y * e[4] + z * e[8],

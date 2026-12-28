@@ -116,6 +116,9 @@ const closing = ([mood, angle]) => {
       high = 0,
       rising = true
     for (let y = a; y < b; y++) {
+      // The pose is fixed. Skip partially covered pixels at the silhouette
+      // where MSAA mixes the very edge of the head with the background.
+      if (px[4 * (y * W + x) + 3] !== 255) continue
       const v = image[y * W + x]
       low = Math.min(low, v)
       high = Math.max(high, v)
@@ -243,6 +246,21 @@ try {
     )
     assert.ok(row.count > 95, name + ' 眼区过小')
     assert.ok(row.mean < 35 && row.max < 79 && row.change < 3, name + ' 瞳孔内有亮点')
+    // Looking down puts the upper limit of the face shader across the dark
+    // forehead. A broken white arc here on Metal missed the pupil tests.
+    if (name === '近景站立') {
+      await p.evaluate(() => {
+        const w = window.meadow
+        Object.assign(w.rig, { hard: true, yaw: 0.28, angle: 0.56, zoom: 5, pan: 0.28 })
+        w.flush()
+      })
+      const forehead = await shot()
+      await snap('俯视额头')
+      let leaks = 0
+      for (let y = 185; y < 240; y++)
+        for (let x = 245; x < 350; x++) if (lum(forehead, 4 * (y * W + x)) > 120) leaks++
+      assert.equal(leaks, 0, '额头出现白线')
+    }
   }
   // Isolate the ink through a blink. When the signed distance to a
   // rounded lid was lost at 66%, the whole pupil flashed white.
@@ -295,6 +313,14 @@ try {
         mood + ' 眨眼中途亮度突变'
       )
     }
+  // At 44° the far eye reaches the silhouette. Keep the lights but isolate
+  // the mesh so the four-pixel margin can't count grass as another eyelid.
+  await p.evaluate(() => {
+    const w = window.meadow
+    w.scene.traverse(o => {
+      if (!o.isLight && o !== w.cat.mesh) o.layers.disableAll()
+    })
+  })
   const sweeps = []
   for (const mood of ['自然', '委屈', '开心'])
     for (const angle of [-14, 44]) {

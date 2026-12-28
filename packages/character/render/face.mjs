@@ -165,14 +165,14 @@ export const faceShader = `
  // A conformal tangent chart on the forehead. With the origin rotated
  // to the chosen point the weave remains square, even over the temple.
  vec3 dressing(vec3 color){
-   if(face_stars.w<=0.||bindFace.z<.085||bindFace.y<1.59||bindFace.x<-.031)return color;
+   if(face_stars.w<=0.)return color;
    vec3 ray=normalize((bindFace-vec3(0.,1.578,-.012))/vec3(.948,.898,.949));
    float a=face_bandage.x,b=face_bandage.y,c=face_bandage.z;
    vec3 radial=vec3(sin(a),0.,cos(a));
    vec3 right=vec3(cos(a),0.,-sin(a));
    vec3 north=vec3(0.,cos(b),0.)-sin(b)*radial;
    vec3 point=cos(b)*radial+vec3(0.,sin(b),0.);
-   vec2 uv=1.84*vec2(dot(ray,right),dot(ray,north))/(1.+dot(point,ray));
+   vec2 uv=1.84*vec2(dot(ray,right),dot(ray,north))/max(.001,1.+dot(point,ray));
    uv=mat2(cos(c),-sin(c),sin(c),cos(c))*uv/max(.55,face_bandage.w);
    float xband=capsule(uv,vec2(-.157,0.),vec2(.157,0.))-.104;
    float yband=capsule(uv,vec2(0.,-.131),vec2(0.,.131))-.10;
@@ -184,16 +184,18 @@ export const faceShader = `
    float holes=coverage(length(mod(uv+.022,.044)-.022)-.0067)*center;
    vec3 cotton=mix(strip,gauze,center)*(1.-.105*holes);
    cotton*=.911+.089*smoothstep(.0,.024,-d);
-   return mix(color,cotton,edge*face_stars.w);
+   bool outside=bindFace.z<.085||bindFace.y<1.59||bindFace.x<-.031;
+   return outside?color:mix(color,cotton,edge*face_stars.w);
  }
  vec3 faceColor(vec3 base){
-   // Exclude back of head, ears, chest and tail. Rest material coordinates
-   // are constant under skinning, global roll, grabbing and soft contact.
+   // Apply spatial masks only after coverage(). Its fwidth needs neighbouring
+   // fragments on both sides of the cut, or Metal can draw a dotted white
+   // line across the forehead. The same applies to the bandage above.
    if(animateFace==0){
-     if(bindFace.z<.26||bindFace.y<.79||bindFace.y>2.34||tc.y>.51)return base;
-     return base-pupilMatte*coverage(.75-tc.x);
+     float matte=pupilMatte*coverage(.75-tc.x);
+     bool outside=bindFace.z<.26||bindFace.y<.79||bindFace.y>2.34||tc.y>.51;
+     return outside?base:base-matte;
    }
-   if(bindFace.z<mix(.26,.146,eyeStrength)||bindFace.y<.79||bindFace.y>2.34)return dressing(base);
    float x=abs(bindFace.x),y=bindFace.y;
    float side=bindFace.x<0.?-1.:1.;
    vec4 eye=side<0.?face_eyeR:face_eyeL;
@@ -377,6 +379,8 @@ export const faceShader = `
      float neutralNose=step(.51,tc.y);
      face=mix(face,mix(mix(face,fur,neutralNose),inside,mouth),mouthMix);
    }
-   return dressing(face);
+   // Rest material coordinates keep the mask fixed under skinning and grabs.
+   bool outside=bindFace.z<mix(.26,.146,eyeStrength)||bindFace.y<.79||bindFace.y>2.34;
+   return dressing(outside?base:face);
  }
 `

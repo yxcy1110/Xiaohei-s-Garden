@@ -138,11 +138,11 @@ function nod({ angular, hub }, { count, ids, rest: w, integrate }, v) {
 
 export function roundJaw(state, field, x) {
   if (state.jawStrength) {
-    fitJaw(state, field.jaw, x)
-    fillBowl(state, field.bowl, x)
+    if (!field.jaw.correct?.(state, x)) fitJaw(state, field.jaw, x)
+    if (!field.bowl.correct?.(state, x)) fillBowl(state, field.bowl, x)
   }
   if (state.roundness) {
-    fillShell(state, field.shell, x)
+    if (!field.shell.correct?.(state, x)) fillShell(state, field.shell, x)
     fillRim(state, field.rim, x)
   }
 }

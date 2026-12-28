@@ -11,6 +11,8 @@
 // Everything unusual is left to barrier.mjs: a mask of vertices, coordinates in
 // another array, single precision. Without WebAssembly or SIMD there is no
 // kernel at all, and the rig keeps to barrier.mjs throughout.
+import { makeHeadPasses } from './body-head.mjs'
+import { makeBodyPasses } from './body-kernel.mjs'
 import { makeFairing } from './fairing-kernel.mjs'
 import { makeSkinPasses } from './skin-kernel.mjs'
 import { around, projectCells } from './barrier.mjs'
@@ -355,6 +357,8 @@ export function makeVolumeKernel(t, v0, length, rig) {
   }
   // Pose workers share one compilation and one copy of the coordinates.
   const controls = rig ? room(rig.cPose.byteLength) : 0
+  const head = rig && makeHeadPasses(rig, room)
+  const body = rig && makeBodyPasses(rig, room)
   const fair = rig && makeFairing(rig, room)
   const skin = rig && makeSkinPasses(rig, room, at.points, controls)
   const code = assemble(
@@ -363,6 +367,8 @@ export function makeVolumeKernel(t, v0, length, rig) {
       mark: mark(at),
       project: project(at, size, length),
       total: total(at, size),
+      ...head?.functions,
+      ...body?.functions,
       ...fair?.functions,
       ...skin?.functions
     },
@@ -388,6 +394,8 @@ export function makeVolumeKernel(t, v0, length, rig) {
       cage.set(rig.cPose)
       rig.cPose = cage
       fair.attach(run)
+      body.attach(run)
+      head.attach(run)
       skin?.attach(run)
     },
     // The table it was made from, to tell one body from another.

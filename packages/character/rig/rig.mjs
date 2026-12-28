@@ -471,8 +471,11 @@ export class Rig {
     let a = this.diff,
       b = this.work
     this.rigid.set(this.c0)
-    move(this.root, this.rigid)
-    for (let i = 0; i < a.length; i++) a[i] = b[i] = this.cPose[i] - this.rigid[i]
+    if (this.art.body) this.art.body.reference()
+    else {
+      move(this.root, this.rigid)
+      for (let i = 0; i < a.length; i++) a[i] = b[i] = this.cPose[i] - this.rigid[i]
+    }
     for (let pass = 0; pass < 4; pass++) {
       this.jointLinks.smooth(a, b)
       const tmp = a

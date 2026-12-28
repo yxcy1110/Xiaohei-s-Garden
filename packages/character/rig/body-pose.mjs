@@ -370,7 +370,9 @@ export class Articulation {
   // Every field in turn, each over its own points. The points don't depend on
   // each other, so this rounds like taking one point through all the fields.
   shape(points, zones, x) {
-    transform(this.inverse, x)
+    const body = zones.carry.body
+    if (body?.target === x) body.local(this.inverse)
+    else transform(this.inverse, x)
     standEars(this, points, x)
     for (let leg = 0; leg < 4; leg++) shapePaws(this, leg, zones.paws[leg], x)
     settleHips(this, zones, x)
@@ -379,8 +381,9 @@ export class Articulation {
     roundJaw(this, zones, x)
     supportBack(this, zones, x)
     shapeUnderside(this, zones, x)
-    if (this.module) holdSkull(this, zones.mask, x)
+    if (this.module && !zones.mask.correct?.(this, x)) holdSkull(this, zones.mask, x)
     this.pinna.shape(zones, this.rigidHead, x)
+    if (body?.target === x) return body.travel(this)
     transform(this.root, x, 1 / this.root.elements[15])
     return this.travel(zones.carry, x)
   }
@@ -418,18 +421,21 @@ export class Articulation {
       c = r.cPose
     let a = r.diff,
       b = r.work
-    const e = this.transform.elements,
-      w = 1 / e[15],
-      rigid = r.rigid
-    for (let i = 0; i < c.length; i += 3) {
-      const x = rigid[i],
-        y = rigid[i + 1] - 0.57,
-        z = rigid[i + 2] + 0.316
-      a[i] = b[i] = c[i] - (e[0] * x + e[4] * y + e[8] * z + e[12]) * w
-      a[i + 1] = b[i + 1] = c[i + 1] - ((e[1] * x + e[5] * y + e[9] * z + e[13]) * w + 0.57)
-      a[i + 2] = b[i + 2] = c[i + 2] - ((e[2] * x + e[6] * y + e[10] * z + e[14]) * w - 0.316)
+    if (this.body) this.body.baseline()
+    else {
+      const e = this.transform.elements,
+        w = 1 / e[15],
+        rigid = r.rigid
+      for (let i = 0; i < c.length; i += 3) {
+        const x = rigid[i],
+          y = rigid[i + 1] - 0.57,
+          z = rigid[i + 2] + 0.316
+        a[i] = b[i] = c[i] - (e[0] * x + e[4] * y + e[8] * z + e[12]) * w
+        a[i + 1] = b[i + 1] = c[i + 1] - ((e[1] * x + e[5] * y + e[9] * z + e[13]) * w + 0.57)
+        a[i + 2] = b[i + 2] = c[i + 2] - ((e[2] * x + e[6] * y + e[10] * z + e[14]) * w - 0.316)
+      }
+      for (let i = 0; i < c.length; i++) c[i] -= a[i]
     }
-    for (let i = 0; i < c.length; i++) c[i] -= a[i]
     for (let k = 0; k < 5; k++) {
       this.skinLinks.smooth(a, b)
       const temp = a

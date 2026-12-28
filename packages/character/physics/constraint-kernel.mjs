@@ -105,6 +105,25 @@ function sweep(at, volume) {
   )
 }
 
+// In mesh order, most consecutive edges share a vertex. The CPU has to
+// wait for its newly rounded position before starting the next constraint.
+// Put each constraint in the first layer after all earlier uses of its
+// vertices. Every layer is disjoint. Each node still sees exactly the same
+// sequence of writes, including when walking backwards or masking the tail.
+// Multipliers belong to individual constraints and retain their mesh indices.
+function byLayer(table, width, nodes) {
+  const next = new Uint16Array(nodes),
+    layers = []
+  for (let start = 0; start < table.length; start += width) {
+    let level = 0
+    for (let j = start; j < start + width; j++) level = Math.max(level, next[table[j]])
+    for (let j = start; j < start + width; j++) next[table[j]] = level + 1
+    if (!layers[level]) layers[level] = []
+    layers[level].push(start / width)
+  }
+  return Uint16Array.from(layers.flat())
+}
+
 export function makeConstraints(s) {
   if (
     typeof WebAssembly === 'undefined' ||
@@ -146,15 +165,17 @@ export function makeConstraints(s) {
   }
   // Tail detachment changes which elements participate, never their order.
   // The immutable masks belong to the rig. Rebuild only on switching modes.
-  const indices = new Uint16Array(buffer, order, s.lam.length + s.accum.length)
+  const indices = new Uint16Array(buffer, order, s.lam.length + s.accum.length),
+    edgeOrder = byLayer(edges, 2, s.n),
+    cellOrder = byLayer(tetra, 4, s.n)
   let last, split, end
   return {
     solve(dir, relax, isolated) {
       if (last !== isolated || end === undefined) {
         let n = 0
-        for (let i = 0; i < s.lam.length; i++) if (!isolated?.edge[i]) indices[n++] = 4 * i
+        for (const i of edgeOrder) if (!isolated?.edge[i]) indices[n++] = 4 * i
         split = order + 2 * n
-        for (let i = 0; i < s.accum.length; i++) if (!isolated?.tet[i]) indices[n++] = 4 * i
+        for (const i of cellOrder) if (!isolated?.tet[i]) indices[n++] = 4 * i
         end = order + 2 * n
         last = isolated
       }

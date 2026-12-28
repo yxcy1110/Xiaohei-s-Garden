@@ -75,3 +75,24 @@ test('24 项带符号绑定保留双精度累加顺序和零的符号', () => {
     assert.deepEqual(s.ctrl, wanted)
   }
 })
+
+test('分层前后每次正反扫都保留同一节点的写回顺序，跳过任意局部约束也一样', () => {
+  const s = kitten(),
+    ref = plain()
+  const skip = (count, period) => Uint8Array.from({ length: count }, (_, i) => +(i % period === 0))
+  const partial = { edge: skip(s.lam.length, 3), tet: skip(s.accum.length, 7) }
+  const empty = { edge: skip(s.lam.length, 1), tet: skip(s.accum.length, 1) }
+  for (const key of ['p', 'lam', 'accum']) {
+    for (let i = 0; i < s[key].length; i++) s[key][i] += Math.sin(0.97 * i) * 0.005
+    ref[key].set(s[key])
+  }
+  for (const mask of [null, partial, empty, partial, null]) {
+    ref.detached = mask
+    for (const dir of [-1, 1, 1, -1]) {
+      const relax = 1.8 + dir * 0.23
+      s.constraints.solve(dir, relax, mask)
+      ref.projectConstraints(dir, relax)
+      for (const key of ['p', 'lam', 'accum']) assert.deepEqual(s[key], ref[key], key)
+    }
+  }
+})

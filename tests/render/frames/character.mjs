@@ -76,7 +76,8 @@ export function installRoute({ x, z }) {
   window.characterRoute = { sample, setup }
 }
 
-async function run({ baseline, file, out }) {
+async function run({ baseline, file, out, warmups }) {
+  assert.ok(Number.isSafeInteger(warmups) && warmups >= 1)
   const frames = 100,
     viewport = { width: 1536, height: 900 },
     rows = [],
@@ -138,12 +139,13 @@ async function run({ baseline, file, out }) {
           cost.host.crowded ? 'busy' : ''
         )
       }
-      await visits[version](true)
+      // The background pose threads often tier up after several hundred frames.
+      for (let i = 0; i < warmups; i++) await visits[version](true)
     }
     console.log('ms/frame    main  other-page  GPU-process-CPU  whole-browser')
     for (const version of baseline ? 'abba' + 'baab' : 'bbbb')
       await visits[version === 'a' ? 'baseline' : 'current']()
-    console.log(writeJson(out, { viewport, frames, rows }))
+    console.log(writeJson(out, { viewport, frames, warmups, rows }))
   } finally {
     for (const browser of browsers) await browser.close()
   }
@@ -152,9 +154,10 @@ if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: {
       baseline: { type: 'string' },
+      warmups: { type: 'string', default: '3' },
       file: { type: 'string', default: page('game') },
       out: { type: 'string', default: report('render', 'character-cpu.json') }
     }
   })
-  await run(values)
+  await run({ ...values, warmups: Number(values.warmups) })
 }

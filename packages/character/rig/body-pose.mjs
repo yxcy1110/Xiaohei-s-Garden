@@ -45,7 +45,6 @@ export class Articulation {
     this.single = { points: [{}], x: new Float64Array(3), zones: field(spec => new Zone(spec, 1)) }
     this.cageFaces = Uint16Array.from(rig.K.quads.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]))
     this.cageVolume = signedVolume(rig.c0, this.cageFaces)
-    this.plant = new Plant(rig)
     this.legs = paws.map(() => legTable())
     this.pads = rig.legs.map(() => new V())
     this.tailCenters = rig.tail.rings.map(() => new V())
@@ -97,6 +96,15 @@ export class Articulation {
         return [points, field(spec => bake(spec, full))]
       })
     )
+    // The four pad centres use the same virtual point weights every frame.
+    // Bake them together, just like the volume and the control cage.
+    const points = rig.legs.map(({ sole }) => this.weigh(this.handleAt(sole), {}))
+    this.padField = {
+      points,
+      zones: field(spec => bake(spec, points)),
+      x: new Float64Array(3 * points.length)
+    }
+    this.plant = new Plant(rig)
     this.cheeks = new Cheeks(this)
     this.earRest = new EarRest(this)
     const adj = rig.controlInfo.map(() => new Set())
@@ -403,7 +411,7 @@ export class Articulation {
   warp(items, data) {
     return this.shape(items, this.fields.get(items), data)
   }
-  fair() {
+  fair(measure = true) {
     // Smooth displacement across the elbow, wrist and throat transition.
     // Rigid rotations are included in the baseline so their scale is unchanged.
     const r = this.r,
@@ -428,31 +436,24 @@ export class Articulation {
       a = b
       b = temp
     }
-    let low = 1e6
-    for (let i = 0; i < c.length; i += 3) {
-      c[i] += a[i]
-      c[i + 1] += a[i + 1]
-      c[i + 2] += a[i + 2]
-      low = Math.min(low, c[i + 1])
-    }
+    for (let i = 0; i < c.length; i++) c[i] += a[i]
     // Spread the compression of the neck over several rings before XPBD.
     // This operates on full rotations too, so the inner side of a flexed
     // throat cannot reverse its surface when a finger pushes the other cheek.
     const mix = Math.max(this.perch, fade(Math.abs(this.lean) + 2 * Math.abs(this.headDy), 0.17, 0.94))
     if (mix > 0) {
-      for (let pass = 0; pass < 4; pass++) {
-        const { ids, count } = this.neckLinks
+      // Seed the unchanged boundary once. Each pair of Jacobi passes
+      // writes the result back to the cage in the same order.
+      a.set(c)
+      for (let pass = 0; pass < 2; pass++) {
         this.neckLinks.smooth(c, a, mix)
-        for (let k = 0; k < count; k++) {
-          const i = ids[k]
-          c[i] = a[i]
-          c[i + 1] = a[i + 1]
-          c[i + 2] = a[i + 2]
-        }
+        this.neckLinks.smooth(a, c, mix)
       }
-      low = 1e6
-      for (let i = 1; i < c.length; i += 3) low = Math.min(low, c[i])
     }
+    // Ear contact and a detached tail require a later measurement.
+    if (!measure) return 1e6
+    let low = 1e6
+    for (let i = 1; i < c.length; i += 3) low = Math.min(low, c[i])
     return low
   }
   ground(data, free = 0) {
@@ -472,11 +473,12 @@ export class Articulation {
     const r = this.r
     this.low = this.warp(r.controlInfo, r.cPose)
     this.nodeLow = this.warp(r.nodeInfo, r.xPose)
-    this.low = this.fair()
+    const independent = p['tail.unit'] ? r.unit.detached : null
+    const measureLater = independent || p['touch.ear']
+    this.low = this.fair(!measureLater)
     this.low = this.cheeks.solve(p)
     this.earRest.solve(p)
-    const independent = p['tail.unit'] ? r.unit.detached : null
-    if (independent || p['touch.ear']) {
+    if (measureLater) {
       this.low = 1e6
       for (let i = 0; i < r.cPose.length / 3; i++)
         if (!independent?.mask[i]) this.low = Math.min(this.low, r.cPose[3 * i + 1])
@@ -524,16 +526,19 @@ export class Articulation {
         a[i + 1] += this.height
         a[i + 2] += this.distance
       }
-    for (let i = 0; i < r.states.length; i++) {
-      const l = r.states[i]
-      this.map(this.pads[i].copy(l.center), l.sole)
-    }
+    const { points, zones, x } = this.padField
+    for (let i = 0; i < points.length; i++) r.states[i].center.toArray(x, 3 * i)
+    this.shape(points, zones, x)
+    for (let i = 0; i < points.length; i++) this.place(this.pads[i], vec.fromArray(x, 3 * i), points[i])
+    // TailUnit.pose replaces all twelve centres for an independent tail.
+    if (!r.handles && independent) return
     for (let j = 0; j < 12; j++) {
       const c = this.tailCenters[j].set(0, 0, 0),
         ids = r.K.regions.tail
       for (let k = 0; k < 20; k++) c.add(vec.fromArray(r.cPose, 3 * ids[j * 20 + k]))
       c.multiplyScalar(0.05)
     }
+    if (!r.handles) return
     for (const id in r.handles) {
       const foot = r.states.find(l => l.id === id)
       if (id.startsWith('tail'))
@@ -548,22 +553,28 @@ export class Articulation {
       } else this.map(r.handles[id], foot?.c)
     }
   }
-  map(v, rest = null) {
-    const gain = this.gain
-    const q = this.handle,
-      source = rest || this.handleLocal.copy(v).applyMatrix4(this.inverse)
+  handleAt(source) {
+    const q = this.handle
     q.x = source.x
     q.y = source.y
     q.z = source.z
     q.leg = (q.z > -0.313 ? 0 : 2) + (q.x < 0 ? 1 : 0)
     q.j[0] = q.z < -1 ? 6 : 0
+    return q
+  }
+  map(v, rest = null) {
+    const q = this.handleAt(rest || this.handleLocal.copy(v).applyMatrix4(this.inverse))
     this.point(q, v.x, v.y, v.z)
+    return this.place(v, vec, this.single.points[0])
+  }
+  place(v, vec, q) {
+    const gain = this.gain
     return v
       .set(
         vec.x * gain + this.drift,
         this.floor(vec.y - this.low) * gain + this.height,
         vec.z * gain + this.distance
       )
-      .addScaledVector(this.plant.move[q.leg], this.single.points[0].plant)
+      .addScaledVector(this.plant.move[q.leg], q.plant)
   }
 }

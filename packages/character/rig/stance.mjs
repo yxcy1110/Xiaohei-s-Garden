@@ -1,4 +1,5 @@
 import { Vector3 } from '#three/three.module.js'
+import { bake } from './zone.mjs'
 export const paws = ['FL', 'FR', 'HL', 'HR']
 export const pawRegions = ['fore.L', 'fore.R', 'hind.L', 'hind.R']
 // Smooth centre of the lowest material band. A hard argmin can jump across
@@ -102,11 +103,29 @@ class ContactSurface {
     }
   }
 }
+// Rest-space support is fixed. Group disjoint points by paw so a shift
+// reads one contiguous set of weights, even while landing on a single toe.
+const supports = points =>
+  paws.map((_, leg) =>
+    bake(
+      {
+        width: 1,
+        test: q => q.leg === leg && !!q.plant,
+        row(q, w, k) {
+          w[k] = q.plant
+        }
+      },
+      points
+    )
+  )
+
 export class Plant {
   constructor(rig) {
     this.r = rig
     this.ids = pawRegions.map(k => rig.K.regions[k])
     this.move = paws.map(() => new Vector3())
+    this.cage = supports(rig.controlInfo)
+    this.nodes = supports(rig.nodeInfo)
     this.current = new Vector3()
     this.surfaces = []
     this.rows = []
@@ -144,20 +163,22 @@ export class Plant {
       d.multiplyScalar(w)
     }
     if (!active) return false
-    this.shift(r.cPose, r.controlInfo)
-    this.shift(r.xPose, r.nodeInfo)
+    this.shift(r.cPose, this.cage)
+    this.shift(r.xPose, this.nodes)
     r.projections += r.project(0.372, 15, true)
     return true
   }
-  shift(points, info) {
-    for (let i = 0, j = 0; i < info.length; i++, j += 3) {
-      const q = info[i],
-        w = q.plant
-      if (!w) continue
-      const d = this.move[q.leg]
-      points[j] += w * d.x
-      points[j + 1] = Math.max(0, points[j + 1] + w * d.y)
-      points[j + 2] += w * d.z
+  shift(points, groups) {
+    for (let leg = 0; leg < groups.length; leg++) {
+      const { count, ids, rest } = groups[leg],
+        { x, y, z } = this.move[leg]
+      for (let i = 0; i < count; i++) {
+        const j = ids[i],
+          w = rest[i]
+        points[j] += w * x
+        points[j + 1] = Math.max(0, points[j + 1] + w * y)
+        points[j + 2] += w * z
+      }
     }
   }
 }

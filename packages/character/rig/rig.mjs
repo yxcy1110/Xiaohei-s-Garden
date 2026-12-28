@@ -209,7 +209,7 @@ export class Rig {
       return { x, y, z, j, w, leg, lw }
     })
   }
-  compute(p) {
+  compute(p, packetOnly = false) {
     const val = (id, k) => p[id + '.' + k],
       rot = (id, f = 1) => angles(val(id, 'pitch') * f, val(id, 'yaw') * f, val(id, 'roll') * f)
     const tr = id => new V(val(id, 'x'), val(id, 'y'), val(id, 'z'))
@@ -282,20 +282,23 @@ export class Rig {
     this.root = root
     this.correction = correction
     this.states = states
-    const point = (a, i) => moved(a, world[i])
-    this.handles = {
-      tail: point(v(this.K.bones[8].tail), 8),
-      root: point(new V(0, 0.045, -0.31), 0),
-      chest: point(new V(0, 0.48, 0.22), 2),
-      hips: point(new V(0, 0.54, -0.79), 1),
-      spine: point(new V(p['spine.side'], 0.66 + p['spine.arch'], -0.41), 1),
-      body: point(new V(0, 0.365, -0.295), 2),
-      head: point(new V(0, 1.94, 0.696), 3),
-      neck: moved(moved(neckBase, neck), root)
+    if (packetOnly) this.handles = null
+    else {
+      const point = (a, i) => moved(a, world[i])
+      this.handles = {
+        tail: point(v(this.K.bones[8].tail), 8),
+        root: point(new V(0, 0.045, -0.31), 0),
+        chest: point(new V(0, 0.48, 0.22), 2),
+        hips: point(new V(0, 0.54, -0.79), 1),
+        spine: point(new V(p['spine.side'], 0.66 + p['spine.arch'], -0.41), 1),
+        body: point(new V(0, 0.365, -0.295), 2),
+        head: point(new V(0, 1.94, 0.696), 3),
+        neck: moved(moved(neckBase, neck), root)
+      }
+      for (let j = 4; j <= 8; j++)
+        this.handles[['earL', 'earR', 'tail1', 'tail2', 'tail3'][j - 4]] = point(v(this.K.bones[j].tail), j)
+      for (const l of states) this.handles[l.id] = l.tip.clone()
     }
-    for (let j = 4; j <= 8; j++)
-      this.handles[['earL', 'earR', 'tail1', 'tail2', 'tail3'][j - 4]] = point(v(this.K.bones[j].tail), j)
-    for (const l of states) this.handles[l.id] = l.tip.clone()
     // 每个世界矩阵由 GLB 逆绑定推回真实静止轴向，骨架本身只作目标，显示使用普通 Mesh。
     for (let i = 0; i < world.length; i++) {
       const boneWorld = world[i].clone().multiply(this.bind[i])
@@ -375,7 +378,8 @@ export class Rig {
     }
     return { ratio: total / v0, min, flipped, weak }
   }
-  pose(p) {
+  // Packet consumers need the pad centres and pelvis, but no editor handles.
+  pose(p, { packetOnly = false } = {}) {
     const q = { ...p }
     const supporting = feet.find(id => p[id + '.lock'] && !p[id + '.fk'] && p[id + '.weight'] > 0)
     const depth = p['body.depth']
@@ -439,10 +443,10 @@ export class Rig {
     if (p['tail.unit']) this.unit.park(q)
     const wanted = q['tail1.up']
     for (let pass = 0; pass < 6; pass++) {
-      this.compute(q)
+      this.compute(q, packetOnly)
       this.tail.update(this.matrices, -q['tail.arc'] * 0.01)
-      this.tail.apply(this.c0, this.cPose, this.tail.controls)
       if (p['tail.unit']) break
+      this.tail.apply(this.c0, this.cPose, this.tail.controls)
       let low = Infinity
       for (const i of this.K.regions.tail) low = Math.min(low, this.cPose[i * 3 + 1])
       const gap = this.tailGap()
@@ -452,10 +456,12 @@ export class Rig {
     }
     this.autoTailLift = q['tail1.up'] - wanted
     this.applied = q
-    this.limited =
-      this.states.some(l => l.err > 0.001) ||
-      this.correction.length() > 0.003 ||
-      Object.keys(q).some(k => Math.abs(q[k] - p[k]) > 0.0001)
+    // An independent tail recomputes the limit after restoring the tail keys.
+    if (!p['tail.unit'])
+      this.limited =
+        this.states.some(l => l.err > 0.001) ||
+        this.correction.length() > 0.003 ||
+        Object.keys(q).some(k => Math.abs(q[k] - p[k]) > 0.0001)
     this.skins.nodes.apply(this, this.xPose)
     this.tail.apply(this.x0, this.xPose, this.tail.nodes)
     this.projections = this.project()

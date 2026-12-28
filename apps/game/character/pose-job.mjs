@@ -4,6 +4,7 @@ import { Matrix4 } from '#three/three.module.js'
 import { makeVolumeKernel } from '#character/mesh/volume-kernel.mjs'
 import { Rig } from '#character/rig/rig.mjs'
 import { pack } from '#character/playback/pose-frame.mjs'
+const packet = { packetOnly: true }
 let rig
 self.onmessage = ({ data }) => {
   if (data.init) {
@@ -17,12 +18,12 @@ self.onmessage = ({ data }) => {
     if (data.rows) rig.art.plant.rows = data.rows
     // Create the same articulated pose packet as a live request, while
     // the page prepares its shaders. No simulated tick is enqueued.
-    const first = pack(rig.pose(data.pose))
-    for (let i = 0; i < 3; i++) pack(rig.pose(data.pose), first.buffer)
+    const first = pack(rig.pose(data.pose, packet))
+    for (let i = 0; i < 3; i++) pack(rig.pose(data.pose, packet), first.buffer)
     self.postMessage({ ready: true })
   } else {
     const { p, index, buffer } = data
-    pack(rig.pose(p), buffer)
+    pack(rig.pose(p, packet), buffer)
     self.postMessage({ index, buffer }, [buffer])
   }
 }

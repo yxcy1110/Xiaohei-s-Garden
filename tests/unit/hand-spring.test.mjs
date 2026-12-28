@@ -185,11 +185,13 @@ function drawn(mesh, list) {
   return times
 }
 
-test('只有手机版静止的石头分段；桌面版和会动的跌水不装任何钩子', () => {
-  for (const mesh of [...desk.meshes, desk.shore]) {
+test('岸石两端都分段，水口岩石仅手机分段，动态跌水保持整块', () => {
+  for (const mesh of desk.meshes) {
     check(!mesh.userData.parcels && !hooked(mesh), '桌面 ' + mesh.name)
     if (mesh !== desk.sheet) check(!desk.layers(mesh).some(hooked), '桌面让位 ' + mesh.name)
   }
+  check(desk.shore.userData.parcels && hooks.every(k => Object.hasOwn(desk.shore, k)), '桌面岸石没有分段')
+  check(!desk.shore.userData.parcels.rest, '桌面岸石不应切换到精简索引')
   check(!hand.sheet.userData.parcels && !hooked(hand.sheet), '手机的跌水也装了钩子')
   for (const { sheet } of [desk, hand])
     check(sheet.material.forceSinglePass && sheet.material.side === T.DoubleSide, '跌水不再是双面一遍')
@@ -330,8 +332,12 @@ test('让位的前层、两层薄色和退远与本体同一矩阵，画同一�
   nothing.position.y = 500
   nothing.updateMatrixWorld()
   let coarse = 0
-  for (const mesh of [hand.rock, hand.shore]) {
-    const layers = hand.layers(mesh),
+  for (const [view, mesh] of [
+    [hand, hand.rock],
+    [hand, hand.shore],
+    [desk, desk.shore]
+  ]) {
+    const layers = view.layers(mesh),
       { rest } = mesh.userData.parcels
     assert.equal(layers.length, 4)
     // 整份索引只在各自的第一次里提前送一遍，不属于任何一段。

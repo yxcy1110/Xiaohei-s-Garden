@@ -168,7 +168,7 @@ const gather = `
    }
   }`
 export const pageShader = hand =>
-  hand ? compose(handStrokes(brushes), handGather) : compose(brushes, gather)
+  hand ? compose(brushes(handStrokes), handGather) : compose(brushes(), gather)
 const fragmentShader = pageShader(mobile)
 export function grading(renderer, camera) {
   const scene = new T.Scene(),

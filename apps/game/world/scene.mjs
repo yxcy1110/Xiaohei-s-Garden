@@ -99,9 +99,10 @@ export function shadow(scene, handset = mobile) {
 }
 export async function world(stage, lib, { parallel = true, onStage = () => {} } = {}) {
   // The canvas only ever receives one finished picture, a single triangle over
-  // all of it. A handset does without the samples and the depth nobody reads.
+  // all of it. Multisample only the offscreen 3D scene in grading.mjs.
+  // Desktop tools also draw meshes directly here to inspect their materials.
   const renderer = new T.WebGLRenderer({
-    antialias: !mobile,
+    antialias: false,
     depth: !mobile,
     alpha: true,
     premultipliedAlpha: false,
@@ -265,7 +266,8 @@ export async function world(stage, lib, { parallel = true, onStage = () => {} } 
   }
   // Shadows and the likeness in the pond take turns on a handset. What moves
   // about always casts, only the garden itself is sorted by view.
-  const turns = mobile && new Turns(renderer, sun, shadeCull(scene, sun, [actors, ...swarm.meshes]))
+  const cull = shadeCull(scene, sun, [actors, ...swarm.meshes]),
+    turns = mobile && new Turns(renderer, sun, cull)
   let lenses = [camera]
   function draw(delta = 0, force = false, alpha = 1) {
     cat.update(alpha)
@@ -331,7 +333,9 @@ export async function world(stage, lib, { parallel = true, onStage = () => {} } 
     nearby.sort(renderer, camera)
     const paint = () => grade(scene, renderLooks.indexOf(styleName), env.air, quality, cut)
     if (turns) turns.paint(lenses, paint)
-    else paint()
+    // The exhibition camera already sees the whole garden.
+    else if (wide === 1 || !renderer.shadowMap.autoUpdate) paint()
+    else cull.paint(lenses, paint)
   }
   return {
     prepare(onProgress) {

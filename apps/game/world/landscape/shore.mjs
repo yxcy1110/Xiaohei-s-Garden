@@ -165,5 +165,6 @@ export function shoreStones(parent, u) {
   shore(r)
   banks(r)
   const mesh = r.send(parent, u, '草坡板岩 · 卵石浅滩')
-  return mobile ? slim(parcel(mesh), 'hue') : mesh
+  parcel(mesh)
+  return mobile ? slim(mesh, 'hue') : mesh
 }

@@ -147,9 +147,12 @@ const fragmentShader = `
   vec4 g=textureLod(lie,p.xz/${span.toFixed(1)}+.5,0.);
   float h=max(0.,p.y-g.r);
   if(h>7.||g.b<.004)return 0.;
-  vec4 f=textureLod(field,p.xz/${(mistSpan * K).toFixed(5)}+.5/${mistSize}.,0.);
   vec2 off=abs(p.xz-catAt.xz)/${K.toFixed(5)};
   float here=1.-smoothstep(${(mistSpan * 0.42).toFixed(3)},${(mistSpan * 0.485).toFixed(3)},max(off.x,off.y));
+  // Only the small patch following the kitten has a wake. Beyond its
+  // fade the field contributes zero to all three terms.
+  vec4 f=vec4(0.);
+  if(here>0.)f=textureLod(field,p.xz/${(mistSpan * K).toFixed(5)}+.5/${mistSize}.,0.);
   float gap=(f.r*255.-128.)/110.*here,stir=f.a*here;
   vec2 slip=(f.gb*255.-128.)/50.*${K.toFixed(5)}*here,q=p.xz-drift.xy*${mistDrift.toFixed(3)}-slip;
   float n=.60*textureLod(billow,q*.0118+vec2(h*.011,0.),0.).r+.40*textureLod(billow,q*.047-vec2(0.,h*.045)+drift.z*.0016,0.).r;
@@ -335,7 +338,13 @@ export function valleyMist(renderer, camera, u, env, sun) {
     // Reads the finished depth and leaves premultiplied fog in its target.
     render(source) {
       if (!mist.active) return null
-      const part = !mobile && u.renderBudget.value.y > 0.6 ? 2 : 3
+      // On a large canvas the depth-aware reconstruction can cover a
+      // three-pixel cell in light haze. Keep the fine grid for dense fog
+      // and for smaller windows. Stay above the night haze peak (0.33)
+      // so gusts at night do not keep reallocating the target.
+      const fine = !mobile && u.renderBudget.value.y > 0.6
+      const part =
+        fine && (uniforms.state.value.x > 0.35 || Math.min(source.width, source.height) < 1080) ? 2 : 3
       size.set(Math.max(1, Math.ceil(source.width / part)), Math.max(1, Math.ceil(source.height / part)))
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y)
       uniforms.depth.value = source.depthTexture

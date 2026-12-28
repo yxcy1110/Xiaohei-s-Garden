@@ -87,7 +87,7 @@ export class Stretches {
     if (shadow) this.follow(camera, eye)
     origin(eye, this.eye)
     for (let i = 0; i < this.from.length; i++) this.from[i] = (this.rises[i] * scale) ** 2 || 0
-    if (shadow) this.from[1] = 0
+    if (shadow && this.from.length > 1) this.from[1] = 0
     this.count = 0
     for (const t of this.trees) {
       if (t.length) this.walk(t, 0, 63)
@@ -175,6 +175,19 @@ export class Stretches {
   join() {
     const { ends, seen, least, best, back, runs, count } = this,
       n = ends.length
+    // With a single index the only decision is whether to bridge each gap.
+    // Emit in the original order so translucent surfaces blend as before.
+    if (n === 1) {
+      const r = runs[0],
+        cuts = ends[0]
+      r.length = 0
+      for (let i = 0; i < count; i++) {
+        const leaf = seen[i]
+        if (!r.length || cuts[leaf] - r.to[r.length - 1] > price) r.from[r.length++] = cuts[leaf]
+        r.to[r.length - 1] = cuts[leaf + 1]
+      }
+      return
+    }
     let low = 0,
       last = 0
     best.fill(Infinity)
@@ -237,9 +250,11 @@ function planes(camera, margin, p) {
 export function stretch(mesh, rows, rest, early = true) {
   const g = mesh.geometry,
     // Shares the vertices, so the other versions cost no switching of buffers.
-    low = new BufferGeometry()
-  low.attributes = g.attributes
-  low.setIndex(new BufferAttribute(rest, 1))
+    low = rest && new BufferGeometry()
+  if (low) {
+    low.attributes = g.attributes
+    low.setIndex(new BufferAttribute(rest, 1))
+  }
   rows.rest = rest
   // Another mesh over the same geometry can draw the same stretches.
   rows.lend = twin => hook(twin, g, low, rows, early)

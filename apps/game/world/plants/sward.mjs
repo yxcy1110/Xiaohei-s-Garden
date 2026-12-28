@@ -43,8 +43,8 @@ const vert =
   sunlitGLSL +
   (mobile ? grainGLSL : '') +
   `
- ${mobile ? pageUniforms : 'attribute vec2 tile;'}
- uniform vec4 patchRing; // blades along a tile, spacing, growth span, detail layer
+ ${mobile ? pageUniforms : 'attribute vec2 rowStart;'}
+ uniform vec4 patchRing; // blades along a row, spacing, growth span, detail layer
  uniform vec4 zones; // near and middle layers, from full to none
  uniform vec2 reach; // the same two limits for the layer being drawn
  uniform float overview,pixelSize,detail;
@@ -68,9 +68,8 @@ const vert =
     mobile
       ? pageSite
       : `float side=position.x,q=position.y;
-  float dim=patchRing.x,pitch=patchRing.y;
-  float idx=mod(float(gl_InstanceID),dim*dim);
-  vec2 cell=tile+vec2(mod(idx,dim),floor(idx/dim));
+  float pitch=patchRing.y;
+  vec2 cell=rowStart+vec2(float(gl_InstanceID%int(patchRing.x)),0.);
   float a=hash2d(cell+.1621),b=hash2d(cell.yx+vec2(31.44,-81.12));
   vec2 p=(cell+vec2(a,b))*pitch;
   float dist=length(p-centre);`
@@ -277,13 +276,46 @@ function strip(steps) {
   g.instanceCount = 0
   return g
 }
+// Compact the desktop lattice once. Keep the order of the blades within a
+// tile and their exact integer coordinates: every variation in the shader
+// comes from these two numbers. The long rows of the distant layer stay
+// whole, the two finer layers can drop pieces of five blades at a time.
+function plantedRows(texture, tiles, n, run) {
+  const { data, width } = texture.image,
+    pitch = (tileSide / n / 272) * width
+  // The root can be anywhere in its cell. Include the two texels straddling
+  // either end for the linear filter, plus a little room for GPU rounding.
+  const first = x => Math.max(0, Math.floor(width * 0.5 + x * pitch - 0.51))
+  const end = x => Math.min(width, Math.ceil(width * 0.5 + x * pitch + 0.51))
+  function planted(x, top, bottom) {
+    const left = first(x),
+      right = end(x + run)
+    for (let z = top; z < bottom; z++)
+      for (let i = left; i < right; i++) if (data[4 * (z * width + i) + 2] >= 0x2100) return true
+    return false
+  }
+  const rows = new Int16Array((2 * n * n) / run)
+  for (const t of tiles) {
+    let size = 0
+    for (let z = t.j * n; z < (t.j + 1) * n; z++) {
+      const top = first(z),
+        bottom = end(z + 1)
+      for (let x = t.i * n; x < (t.i + 1) * n; x += run)
+        if (planted(x, top, bottom)) {
+          rows[size++] = x
+          rows[size++] = z
+        }
+    }
+    t.rows.push(rows.slice(0, size))
+  }
+}
 export function sward(parent, u) {
   if (mobile)
     return pagesOf(parent, u, (uniforms, other) =>
       shaded({ ...uniforms, ...washUniforms }, fewHashes(vert), flatFragment, other)
     )
   const levels = [],
-    tiles = patches(u.terra.value),
+    tiles = patches(u.terra.value).map(t => ({ ...t, rows: [] })),
     ordered = sorted(tiles),
     side = tileSide,
     halfTile = side * Math.SQRT1_2
@@ -299,28 +331,32 @@ export function sward(parent, u) {
     canvas = new T.Vector2()
   const stats = { blocks: tiles.length, triangles: 0, blades: 0, tiles: [0, 0, 0], heightScale: K }
   for (const { name, n, steps } of layers) {
-    const reach = { value: new T.Vector2() }
+    const reach = { value: new T.Vector2() },
+      run = n % 5 === 0 ? 5 : n
+    plantedRows(u.terra.value, tiles, n, run)
     const mat = shaded(
       {
         ...u,
         ...shared,
         reach,
-        patchRing: { value: new T.Vector4(n, side / n, growth, levels.length < 2 ? 1 : 0) }
+        patchRing: { value: new T.Vector4(run, side / n, growth, levels.length < 2 ? 1 : 0) }
       },
       vert,
       frag,
       { side: T.DoubleSide }
     )
     const geo = strip(steps)
-    const tile = new T.InstancedBufferAttribute(new Float32Array(tiles.length * 2), 2, false, n * n)
-    tile.setUsage(T.DynamicDrawUsage)
-    geo.setAttribute('tile', tile)
+    const size = tiles.reduce((sum, t) => sum + t.rows[levels.length].length, 0)
+    const rows = new T.InstancedBufferAttribute(new Int16Array(size), 2, false, run)
+    rows.setUsage(T.DynamicDrawUsage)
+    rows.onUpload(() => rows.clearUpdateRanges())
+    geo.setAttribute('rowStart', rows)
     const mesh = new T.Mesh(geo, mat)
     mesh.name = '风吹草甸 · ' + name
     mesh.receiveShadow = true
     mesh.castShadow = false
     mesh.frustumCulled = false
-    mesh.userData = { n, reach, tile }
+    mesh.userData = { reach, rows, previous: [] }
     mesh.onBeforeRender = renderer => {
       shared.pixelSize.value = 2 / Math.max(1, renderer.getDrawingBufferSize(canvas).y)
     }
@@ -354,26 +390,36 @@ export function sward(parent, u) {
         order = ordered(-m[2], -m[10])
       stats.blades = stats.triangles = 0
       levels.forEach((mesh, l) => {
-        const { n, tile, reach } = mesh.userData,
+        const { rows, previous, reach } = mesh.userData,
           limit = outer(spans[l]) + halfTile
         reach.value.set(...spans[l])
-        let count = 0
+        let count = 0,
+          size = 0,
+          changed = false
         if (l === 2 || zones.detail > 0.012)
           for (const t of order) {
             if ((t.x - f.x) ** 2 + (t.z - f.y) ** 2 > limit * limit) continue
             if (!frustum.intersectsBox(t.box)) continue
-            tile.setXY(count++, t.i * n, t.j * n)
+            // A moving camera usually sees exactly the same rows. Rebuild
+            // only after the first change in visibility or drawing order.
+            const part = t.rows[l]
+            if (!part.length) continue
+            if (previous[count] !== part) changed = true
+            if (changed) rows.array.set(part, size)
+            previous[count++] = part
+            size += part.length
           }
+        previous.length = count
         mesh.visible = count > 0
         const g = mesh.geometry
-        g.instanceCount = count * n * n
+        g.instanceCount = (size / 2) * rows.meshPerAttribute
         stats.tiles[l] = count
         stats.blades += g.instanceCount
         stats.triangles += (g.instanceCount * g.index.count) / 3
-        if (count) {
-          tile.clearUpdateRanges()
-          tile.addUpdateRange(0, count * 2)
-          tile.needsUpdate = true
+        if (changed) {
+          rows.clearUpdateRanges()
+          rows.addUpdateRange(0, size)
+          rows.needsUpdate = true
         }
       })
     }

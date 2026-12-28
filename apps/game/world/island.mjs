@@ -7,7 +7,7 @@ import { waters } from '#game/world/water/water.mjs'
 import { span } from '#game/world/bridge/span.mjs'
 import { strata } from '#game/world/landscape/strata.mjs'
 export function island(parent, u) {
-  const terrain = grounds(parent, u)
+  const terrain = grounds(parent, u, { batch: true })
   const shore = shoreStones(parent, u),
     pads = lilies(parent, u),
     mooring = quay(parent, u)

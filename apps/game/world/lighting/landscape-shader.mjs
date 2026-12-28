@@ -122,11 +122,13 @@ export const fieldGLSL =
 `
 export const wavesGLSL = `
  uniform sampler2D waveMap;
+ const float waveEdge=10.95;
  vec3 waveAt(vec2 x){
-  vec4 w=texture2D(waveMap,x/${(waveSpan * K).toFixed(5)}+.5/${waveSize}.).rgba;
+  // This field has only level zero. The water skips it outside its window.
+  vec4 w=textureLod(waveMap,x/${(waveSpan * K).toFixed(5)}+.5/${waveSize}.,0.).rgba;
   w.r=((255.*w.r-128.)+(255.*w.a-128.)/248.)*${K.toFixed(6)}/715.;
   vec2 d=abs(x-focusAt.xz)/${K.toFixed(6)};
-  return w.rgb*(1.-smoothstep(8.8,10.95,max(d.x,d.y)));
+  return w.rgb*(1.-smoothstep(8.8,waveEdge,max(d.x,d.y)));
  }
 `
 export const shadowVert = `

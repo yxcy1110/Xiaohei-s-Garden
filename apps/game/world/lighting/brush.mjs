@@ -1,7 +1,29 @@
 // The paper stays on the page. Marks that describe a shape follow the
 // local light gradient, with continuously weighted sides of the contour.
 // Read only the real 3D scene and its depth, never a history of the camera.
-export const brushes = `
+// Each corner belongs to two sides. Meet halfway between the former
+// offsets (1.07, 1) and (1, 1.07), and reuse both pigment and tone.
+const corner = `
+ vec4 brushSample(vec2 uv,vec3 centre){
+  vec4 ink=textureLod(colour,uv,0.);
+  vec3 s=mix(centre,ink.rgb,smoothstep(.982,1.,ink.a));
+  return vec4(s,paperTone(s));
+ }`
+const corners = `
+  vec2 a0=1.035*(across+along),a1=1.035*(across-along);
+  vec4 mm=brushSample(uv-a0,centre),pp=brushSample(uv+a0,centre);
+  vec4 mp=brushSample(uv-a1,centre),pm=brushSample(uv+a1,centre);`
+const sides = `
+   vec4 p=side==0||side==2?mm:pp;
+   vec4 q=side==0||side==3?mp:pm;
+   vec4 wide=brushSample(uv+offset*1.83,centre);
+   vec4 nearInk=brushSample(uv+offset*.527,centre);
+   vec4 tones=vec4(wide.w,nearInk.w,p.w,q.w);
+   vec3 m=(centre*1.7+wide.rgb+nearInk.rgb+p.rgb+q.rgb)/5.7;
+   float y=(v*1.7+dot(tones,vec4(1.)))/5.7;
+   float y2=(v*v*1.7+dot(tones,tones))/5.7;`
+
+export const brushes = handset => `
  float depthArc(float d,float width){
   // Sine of the angle above the image plane, with finite local reach.
   // Opposite samples cancel a tilted tabletop or a smooth hillside.
@@ -9,6 +31,7 @@ export const brushes = `
   return l*(1.-smoothstep(1.16,4.15,abs(d)));
  }
  float paperTone(vec3 c){return sqrt(max(.00005,lum(c)));}
+ ${handset ? '' : corner}
  vec3 gouache(vec2 uv,vec3 centre,vec2 derivative,float spread,float edge,float ao,float grain,float fibres,float brushWidth){
   float a=length(derivative);
   vec2 n=a>.0002?derivative/a:vec2(.34,.9404);
@@ -20,21 +43,10 @@ export const brushes = `
   vec2 across=pixel*n*radius,along=pixel*t*radius*mix(.96,1.66,smoothstep(.04,.4,a));
   vec3 c=centre*.071;
   float sum=.071;
+  ${handset ? '' : corners}
   for(int side=0;side<4;side++){
    vec2 offset=(side<2?across:along)*(mod(float(side),2.)*2.-1.);
-   vec2 stepper=side<2?along:across;
-   vec3 m=centre*1.7;
-   float y=v*1.7,y2=v*v*1.7;
-   // A compact, overlapping sample on either side. Prefer the quieter
-   // side of a stroke to an average that would obscure a sharp silhouette.
-   for(int j=0;j<4;j++){
-    vec2 xy=uv+offset*(j==0?1.83:(j==1?.527:1.07))+stepper*(j==2?1.:(j==3?-1.:0.));
-    vec4 ink=textureLod(colour,xy,0.);
-    vec3 s=mix(centre,ink.rgb,smoothstep(.982,1.,ink.a));
-    float l=paperTone(s);
-    m+=s;y+=l;y2+=l*l;
-   }
-   m/=5.7;y/=5.7;y2/=5.7;
+   ${handset || sides}
    float dev=max(0.,y2-y*y)+.58*(y-v)*(y-v);
    float weight=1./(1.+dev*91.);
    weight*=weight;

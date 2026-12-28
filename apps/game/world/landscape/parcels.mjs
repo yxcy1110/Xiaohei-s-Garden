@@ -3,6 +3,7 @@
 // island is sent three times a frame: for the page, the pond and the shadows.
 // Here the faces of a mesh are sorted into nearby groups once, and thinned out
 // for the distance. stretches.mjs then draws what a pass can see of them.
+import { mobile } from '#game/mobile.mjs'
 import { nets, thin } from './sparse.mjs'
 import { plant, stretch, Stretches } from './stretches.mjs'
 
@@ -193,6 +194,17 @@ function sort(geometry, { unlit = null, specks = true }) {
 // moves. `unlit` tells the vertices of faces without a shadow. `specks` lets
 // nets go that are tiny from afar, but not where many of them make up one thing.
 export function parcel(mesh, { margin = 0.5, ...options } = {}) {
+  if (!mobile) {
+    // The roof tiles and rails overlap as they fade to let the camera pass.
+    // Cull consecutive spans of the original index, without sorting faces.
+    const { index, attributes } = mesh.geometry,
+      faces = index.count / 3,
+      ends = Uint32Array.from({ length: Math.ceil(faces / leafSize) + 1 }, (_, i) =>
+        Math.min(i * leafSize, faces)
+      ),
+      tree = plant(attributes.position.array, index.array, ends)
+    return stretch(mesh, new Stretches({ trees: [tree], ends: [ends], rises: [0], version: [0], margin }))
+  }
   const { rest, ...leaves } = sort(mesh.geometry, options)
   return stretch(mesh, new Stretches({ ...leaves, rises: sparse.map(s => s.rise), margin }), rest)
 }

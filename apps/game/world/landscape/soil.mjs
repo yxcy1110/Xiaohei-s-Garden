@@ -155,7 +155,7 @@ const frag =
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
  }`
-export function grounds(parent, u) {
+export function grounds(parent, u, { batch = mobile } = {}) {
   u.terra.value = atlas()
   const mat = shaded(u, vert, frag)
   const tiles = []
@@ -217,7 +217,7 @@ export function grounds(parent, u) {
         }
       tiles.push({ geometry: g, a, b, I, J, fixed: roam })
     }
-  const meshes = mobile
+  const meshes = batch
     ? carpet(tiles, mat, water, u)
     : tiles.map(({ geometry: g }) => {
         g.computeBoundingBox()

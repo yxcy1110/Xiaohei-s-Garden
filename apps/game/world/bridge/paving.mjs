@@ -185,7 +185,8 @@ export function yardPaving(parent, u) {
     m.receiveShadow = true
     m.castShadow = true
     parent.add(m)
-    return mobile ? slim(parcel(m), 'tone', 'info') : m
+    parcel(m)
+    return mobile ? slim(m, 'tone', 'info') : m
   }
   const yard = lay(q, '晒坪与水井 · 青石'),
     steps = lay(path, '石径与跳石'),

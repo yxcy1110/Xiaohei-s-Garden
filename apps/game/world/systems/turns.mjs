@@ -38,7 +38,7 @@ export function shadeCull(scene, sun, live = []) {
     const { version } = g.attributes.position
     if (!e.box || e.geometry !== g || e.version !== version || !e.matrix.equals(o.matrixWorld)) {
       if (!g.boundingBox || e.version !== version) g.computeBoundingBox()
-      e.box = Array.from({ length: 8 }, () => new T.Vector3())
+      e.box ??= Array.from({ length: 8 }, () => new T.Vector3())
       const { min, max } = g.boundingBox
       e.box.forEach((p, i) =>
         p.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld)
@@ -70,10 +70,19 @@ export function shadeCull(scene, sun, live = []) {
     }
     return false
   }
+  // Three only checks spheres against the light. Long, narrow meshes such
+  // as the bridge can miss the map even when their spheres touch it.
+  function outsideMap(light, box) {
+    sides: for (const plane of light.planes) {
+      for (const p of box) if (plane.distanceToPoint(p) >= -slack) continue sides
+      return true
+    }
+    return false
+  }
   return {
     list,
     // Marks what may stay out. Pair it with restore().
-    apply(cameras) {
+    apply(cameras, light = null) {
       down.subVectors(sun.target.position, sun.position).normalize()
       cameras.forEach((cam, i) =>
         views[i].setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
@@ -81,18 +90,37 @@ export function shadeCull(scene, sun, live = []) {
       for (const e of list) {
         const { o } = e
         if (!o.castShadow || !o.visible) continue
+        if (light) o.updateWorldMatrix(true, false)
         const own = o.isInstancedMesh ? o : o.geometry
         if (!own.boundingSphere) own.computeBoundingSphere()
         ball.copy(own.boundingSphere).applyMatrix4(o.matrixWorld)
+        // Three already skips these, so save the corner tests and flag writes.
+        if (light && !light.intersectsSphere(ball)) continue
         far.copy(ball.center).addScaledVector(down, fall(ball.center.y + ball.radius))
         const room = slack + turn * Math.max(0, cameras[0].position.distanceTo(ball.center) - ball.radius),
           box = corners(e)
-        if (cameras.every((_, i) => misses(views[i], room, box))) {
+        if (
+          (light && box && outsideMap(light, box)) ||
+          cameras.every((_, i) => misses(views[i], room, box))
+        ) {
           o.castShadow = false
           hidden.push(o)
         }
       }
       return hidden.length
+    },
+    // A desktop refreshes the full resolution map every frame. Build its
+    // frustum from this frame's light, after the pond has read the old map.
+    paint(cameras, draw) {
+      sun.updateWorldMatrix(true, false)
+      sun.target.updateWorldMatrix(true, false)
+      sun.shadow.updateMatrices(sun)
+      try {
+        this.apply(cameras, sun.shadow.getFrustum())
+        draw()
+      } finally {
+        this.restore()
+      }
     },
     restore() {
       for (const o of hidden) o.castShadow = true

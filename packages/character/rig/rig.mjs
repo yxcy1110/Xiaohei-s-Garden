@@ -350,6 +350,7 @@ export class Rig {
     kernel.points.set(this.xPose)
     this.xPose = kernel.points
     this.kernel = kernel
+    kernel.attach?.(this)
     return this
   }
   project(limit, passes, art) {

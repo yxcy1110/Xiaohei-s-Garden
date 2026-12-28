@@ -14,7 +14,7 @@ self.onmessage = ({ data }) => {
     )
     // Compiled in this thread only. Where that is not possible the rig goes on
     // with its plain loops, like the one on the page, to the same result.
-    rig.attach(makeVolumeKernel(rig.tets, rig.vol0, rig.xPose.length))
+    rig.attach(makeVolumeKernel(rig.tets, rig.vol0, rig.xPose.length, rig))
     if (data.rows) rig.art.plant.rows = data.rows
     // Create the same articulated pose packet as a live request, while
     // the page prepares its shaders. No simulated tick is enqueued.

@@ -97,10 +97,13 @@ export class Skin {
   apply({ p, matrices, states, root }, out) {
     const pin = p['head.pinna'] * 0.01
     matrices.forEach((m, i) => rows(pin === 1 && (i === 4 || i === 5) ? matrices[3] : m, palette, 12 * i))
-    this.blend(pin > 0 && pin < 1 ? pin : 0, out)
+    const partial = pin > 0 && pin < 1
+    const pass = !partial && this.compiled?.target === out ? this.compiled : null
+    if (pass) pass.blend(palette)
+    else this.blend(partial ? pin : 0, out)
     const e = root.elements,
       girth = p['body.width']
-    for (let leg = 0; leg < 4; leg++) this.bend(states[leg], this.limbs[leg], e, girth, out)
+    for (let leg = 0; leg < 4; leg++) this.bend(states[leg], this.limbs[leg], e, girth, out, pass, leg)
     this.sway(p, e, out)
   }
   blend(pin, out) {
@@ -138,14 +141,15 @@ export class Skin {
   }
   // 短而厚的腿需要脚掌独立调平。用同一条 IK 折线在两端做连续补偿，
   // 在肘膝处保留弯曲轮廓，避免短腿用普通线性蒙皮时脚尖穿地。
-  bend(l, { count, ids, rest: w }, e, girth, out) {
+  bend(l, { count, ids, rest: w }, e, girth, out, pass, leg) {
+    const shorten = clamp((l.pivot.distanceTo(l.tip) / l.a.distanceTo(l.c) - 1) * -0.48, -0.1, 0.25)
+    const raised = height(l.center.y, 0.005, 0.11) * height(l.delta.y, 0.01, 0.135)
+    if (pass) return pass.bend(leg, e, l, shorten, raised, girth)
     const m = palette,
       { x: dx, y: dy, z: dz } = l.delta,
       { x: bx, y: by, z: bz } = l.bow
     rows(l.parent, parent, 0)
     rows(l.pawM, paw, 0)
-    const shorten = clamp((l.pivot.distanceTo(l.tip) / l.a.distanceTo(l.c) - 1) * -0.48, -0.1, 0.25)
-    const raised = height(l.center.y, 0.005, 0.11) * height(l.delta.y, 0.01, 0.135)
     for (let n = 0, k = 0; n < count; n++, k += 17) {
       const i = ids[n],
         x = w[k],

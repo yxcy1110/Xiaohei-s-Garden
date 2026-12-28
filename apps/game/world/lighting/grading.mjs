@@ -260,6 +260,8 @@ export function grading(renderer, camera) {
   // all of them, including the scenes of other modules.
   render.prepare = async (source, onProgress) => {
     await render.enqueue(source, true, onProgress)
+    // The last frame before context loss may have left the lens selected.
+    plane.material = mat
     renderer.compile(scene, ortho)
     if (lens) {
       plane.material = lens

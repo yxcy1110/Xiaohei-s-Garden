@@ -150,6 +150,17 @@ try {
   assert.ok(!idle.walking && !idle.panel && !idle.holding && !idle.running)
   assert.equal(idle.zoom, first.zoom)
   assert.equal(idle.programs, first.programs)
+  // Switching to a wide view or turning off depth of field after a restore
+  // must not make a player wait for the other grading program to link.
+  const lateGrading = await p.evaluate(() => {
+    const w = window.meadow
+    for (const on of [false, true]) {
+      w.graphics.setDepthOfField(on)
+      w.draw(0, true)
+    }
+    return window.recovery.late
+  })
+  assert.deepEqual(lateGrading, [], '恢复后切换景深不应重新链接着色程序')
   await p.mouse.move(...(await head()))
   await p.mouse.down()
   assert.ok(await p.evaluate(() => meadow.kit.s.active), '恢复后仍可抓起')

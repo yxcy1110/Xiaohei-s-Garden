@@ -252,3 +252,25 @@ test('景深跟随猫头的镜头深度，共用色深缓冲和上屏绘制，�
     camera.updateProjectionMatrix()
   }
 })
+
+test('恢复上下文时，上一次画的是普通画面或景深都要预热两种上屏材质', async () => {
+  const compiled = new Set()
+  const draw = grading(
+    {
+      ...renderer,
+      info: { ...renderer.info, programs: [] },
+      getContext: () => ({ isContextLost: () => false, flush() {} }),
+      compile(scene, view) {
+        if (view.isOrthographicCamera) compiled.add(!!scene.children[0].material.uniforms.focalDepth)
+      }
+    },
+    camera
+  )
+  const source = new T.Scene()
+  for (const head of [null, new T.Vector3(0, 0, -35)]) {
+    draw(source, 0, { snow: 0, rain: 0, sunset: 0 }, 1, false, head)
+    compiled.clear()
+    await draw.prepare(source)
+    assert.deepEqual(compiled, new Set([false, true]))
+  }
+})
